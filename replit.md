@@ -1,27 +1,47 @@
-# Workspace
+# Skinoz — CS2 Skins Gambling Site
 
-## Overview
+A CSGORoll-style CS2 skins gambling site clone with case opening, case battles, and a player marketplace.
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+## Architecture
 
-## Stack
+- **Web** (`artifacts/skinoz`) — React + Vite + Tailwind, dark neon gaming theme.
+- **API** (`artifacts/api-server`) — Express + Drizzle ORM + Postgres.
+- **Schema** (`lib/db/src/schema/index.ts`) — users, skins, cases, case_items,
+  inventory, market_listings, battles, battle_players, battle_rounds,
+  recent_drops.
+- **API contract** (`lib/api-spec/openapi.yaml`) — OpenAPI 3 spec, used by Orval to
+  generate typed React-Query hooks (`lib/api-client-react`) and Zod schemas
+  (`lib/api-zod`).
+- **Auth** — anonymous cookie-based sessions; every visitor automatically gets a
+  user with 5,000 starting coins.
+- **Seed data** — 250+ real CS2 skins (with real Steam community CDN images via
+  ByMykel/CSGO-API) expanded across 5 wear levels + StatTrak variants → 1,400+
+  skins, 16 cases including a free Starter Pack, 15 bot users, and a populated
+  live-drops feed. Re-seeded automatically on first boot when the DB is empty.
 
-- **Monorepo tool**: pnpm workspaces
-- **Node.js version**: 24
-- **Package manager**: pnpm
-- **TypeScript version**: 5.9
-- **API framework**: Express 5
-- **Database**: PostgreSQL + Drizzle ORM
-- **Validation**: Zod (`zod/v4`), `drizzle-zod`
-- **API codegen**: Orval (from OpenAPI spec)
-- **Build**: esbuild (CJS bundle)
+## Routes
 
-## Key Commands
+- `/` — Home with live drops, stats overview, top players, and case grid.
+- `/cases/:caseId` — Case detail with framer-motion roulette animation, odds,
+  and post-open keep/sell modal.
+- `/battles` — Battle lobby (waiting + recent).
+- `/battles/new` — Battle creation wizard (1v1 / 2v2 / 3v3 / 4-player; modes:
+  standard, crazy, group).
+- `/battles/:battleId` — Battle detail with player columns, per-round drops,
+  and join button. Bots auto-fill via `fillBots: true`.
+- `/market` — Browse, sort, and buy listings.
+- `/inventory` — Quick-sell or list items.
+- `/skins` — Browse all skins with rarity filter.
+- `/profile` — User stats and recent drops.
 
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- `pnpm --filter @workspace/api-server run dev` — run API server locally
+## Notes for future work
 
-See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+- All API endpoints are mounted at `/api/*` and gated by `ensureUser` middleware
+  in `artifacts/api-server/src/lib/session.ts` (sets `skinoz_uid` cookie).
+- Drizzle schema lives in `lib/db/src/schema/index.ts`. After edits, run
+  `pnpm --filter @workspace/db push` to apply.
+- After editing `lib/api-spec/openapi.yaml`, run
+  `pnpm --filter @workspace/api-spec codegen` to regenerate hooks + zod.
+- Body schemas in OpenAPI are named `*Input` to avoid Orval naming collisions
+  with response schemas; the Orval-generated names (e.g. `DepositBody`) are
+  derived from operation IDs and used directly in the routes file.

@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Skinoz - CS2 Skins"
+version = "1.0.0"
+id = "artifacts/skinoz"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21771
+
+[services.development]
+run = "pnpm --filter @workspace/skinoz run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/skinoz", "run", "build" ]
+publicDir = "artifacts/skinoz/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21771"
+BASE_PATH = "/"

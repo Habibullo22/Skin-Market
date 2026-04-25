@@ -1,0 +1,893 @@
+import { Router, type IRouter } from "express";
+import { eq, and, desc, sql, ilike, or, gte, lte, asc, inArray } from "drizzle-orm";
+import {
+  db,
+  usersTable,
+  skinsTable,
+  casesTable,
+  caseItemsTable,
+  inventoryTable,
+  marketListingsTable,
+  battlesTable,
+  battlePlayersTable,
+  battleRoundsTable,
+  recentDropsTable,
+  type Skin,
+  type Case,
+} from "@workspace/db";
+import {
+  GetMeResponse,
+  DepositBody,
+  ListSkinsResponse,
+  ListCasesResponse,
+  GetCaseResponse,
+  OpenCaseResponse,
+  ListBattlesResponse,
+  CreateBattleBody,
+  GetBattleResponse,
+  JoinBattleBody,
+  ListMarketResponse,
+  CreateListingBody,
+  GetInventoryResponse,
+  GetStatsOverviewResponse,
+  GetRecentDropsResponse,
+  GetTopPlayersResponse,
+} from "@workspace/api-zod";
+import { ensureUser, avatarForSeed } from "../lib/session";
+
+const router: IRouter = Router();
+
+router.use(ensureUser);
+
+function userToDto(u: typeof usersTable.$inferSelect) {
+  return {
+    id: u.id,
+    username: u.username,
+    avatar: u.avatar,
+    balance: Number(u.balance),
+    totalWinnings: Number(u.totalWinnings),
+    createdAt: u.createdAt.toISOString(),
+  };
+}
+
+function skinToDto(s: typeof skinsTable.$inferSelect) {
+  return {
+    id: s.id,
+    name: s.name,
+    weapon: s.weapon,
+    rarity: s.rarity as
+      | "consumer"
+      | "industrial"
+      | "milspec"
+      | "restricted"
+      | "classified"
+      | "covert"
+      | "contraband"
+      | "gold",
+    wear: s.wear as "FN" | "MW" | "FT" | "WW" | "BS",
+    image: s.image,
+    price: Number(s.price),
+    collection: s.collection,
+    statTrak: s.statTrak,
+  };
+}
+
+function caseToDto(c: typeof casesTable.$inferSelect, itemCount: number, highestValue: number) {
+  return {
+    id: c.id,
+    name: c.name,
+    image: c.image,
+    price: Number(c.price),
+    itemCount,
+    highestValue,
+    tag: c.tag ?? undefined,
+  };
+}
+
+// --- USER ---
+
+router.get("/me", async (req, res) => {
+  const [u] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId)).limit(1);
+  if (!u) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  res.json(GetMeResponse.parse(userToDto(u)));
+});
+
+router.post("/me/deposit", async (req, res) => {
+  const body = DepositBody.parse(req.body);
+  const [updated] = await db
+    .update(usersTable)
+    .set({ balance: sql`${usersTable.balance} + ${body.amount}` })
+    .where(eq(usersTable.id, req.userId))
+    .returning();
+  res.json(userToDto(updated));
+});
+
+// --- SKINS ---
+
+router.get("/skins", async (req, res) => {
+  const q = (req.query.q as string | undefined)?.trim();
+  const rarity = req.query.rarity as string | undefined;
+  const weapon = req.query.weapon as string | undefined;
+  const limit = Math.min(200, Number(req.query.limit ?? 48));
+  const offset = Math.max(0, Number(req.query.offset ?? 0));
+
+  const wheres = [] as any[];
+  if (q) {
+    wheres.push(or(ilike(skinsTable.name, `%${q}%`), ilike(skinsTable.weapon, `%${q}%`)));
+  }
+  if (rarity) wheres.push(eq(skinsTable.rarity, rarity));
+  if (weapon) wheres.push(eq(skinsTable.weapon, weapon));
+  const where = wheres.length > 0 ? and(...wheres) : undefined;
+
+  const [items, totalRow] = await Promise.all([
+    db
+      .select()
+      .from(skinsTable)
+      .where(where as any)
+      .orderBy(desc(skinsTable.price))
+      .limit(limit)
+      .offset(offset),
+    db.select({ c: sql<number>`count(*)` }).from(skinsTable).where(where as any),
+  ]);
+  res.json(
+    ListSkinsResponse.parse({
+      items: items.map(skinToDto),
+      total: Number(totalRow[0]?.c ?? 0),
+    }),
+  );
+});
+
+// --- CASES ---
+
+async function caseSummary(c: Case) {
+  const items = await db
+    .select({ price: skinsTable.price })
+    .from(caseItemsTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, caseItemsTable.skinId))
+    .where(eq(caseItemsTable.caseId, c.id));
+  const itemCount = items.length;
+  const highestValue = items.reduce((m, i) => Math.max(m, Number(i.price)), 0);
+  return caseToDto(c, itemCount, highestValue);
+}
+
+router.get("/cases", async (_req, res) => {
+  const cases = await db.select().from(casesTable).orderBy(asc(casesTable.price));
+  const summaries = await Promise.all(cases.map(caseSummary));
+  res.json(ListCasesResponse.parse(summaries));
+});
+
+router.get("/cases/:caseId", async (req, res) => {
+  const caseId = req.params.caseId;
+  const [c] = await db.select().from(casesTable).where(eq(casesTable.id, caseId)).limit(1);
+  if (!c) {
+    res.status(404).json({ error: "Case not found" });
+    return;
+  }
+  const rows = await db
+    .select({ skin: skinsTable, weight: caseItemsTable.weight })
+    .from(caseItemsTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, caseItemsTable.skinId))
+    .where(eq(caseItemsTable.caseId, caseId));
+
+  const totalWeight = rows.reduce((s, r) => s + Number(r.weight), 0);
+  const itemCount = rows.length;
+  const highestValue = rows.reduce((m, r) => Math.max(m, Number(r.skin.price)), 0);
+
+  res.json(
+    GetCaseResponse.parse({
+      ...caseToDto(c, itemCount, highestValue),
+      items: rows
+        .map((r) => ({
+          skin: skinToDto(r.skin),
+          odds: Number(r.weight) / totalWeight,
+        }))
+        .sort((a, b) => b.skin.price - a.skin.price),
+    }),
+  );
+});
+
+function pickWeighted<T>(items: T[], weightOf: (t: T) => number): T {
+  const total = items.reduce((s, i) => s + weightOf(i), 0);
+  let r = Math.random() * total;
+  for (const item of items) {
+    r -= weightOf(item);
+    if (r <= 0) return item;
+  }
+  return items[items.length - 1];
+}
+
+async function pickFromCase(
+  caseId: string,
+): Promise<{ skin: typeof skinsTable.$inferSelect; pool: typeof skinsTable.$inferSelect[] }> {
+  const rows = await db
+    .select({ skin: skinsTable, weight: caseItemsTable.weight })
+    .from(caseItemsTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, caseItemsTable.skinId))
+    .where(eq(caseItemsTable.caseId, caseId));
+  const winner = pickWeighted(rows, (r) => Number(r.weight)).skin;
+  return { skin: winner, pool: rows.map((r) => r.skin) };
+}
+
+function buildRollSequence(pool: typeof skinsTable.$inferSelect[], winner: typeof skinsTable.$inferSelect, length = 60) {
+  const seq: typeof skinsTable.$inferSelect[] = [];
+  for (let i = 0; i < length - 1; i++) {
+    seq.push(pool[Math.floor(Math.random() * pool.length)]);
+  }
+  seq.push(winner);
+  return seq;
+}
+
+router.post("/cases/:caseId/open", async (req, res) => {
+  const caseId = req.params.caseId;
+  const [c] = await db.select().from(casesTable).where(eq(casesTable.id, caseId)).limit(1);
+  if (!c) {
+    res.status(404).json({ error: "Case not found" });
+    return;
+  }
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId)).limit(1);
+  if (Number(user.balance) < Number(c.price)) {
+    res.status(400).json({ error: "Insufficient balance" });
+    return;
+  }
+  const { skin, pool } = await pickFromCase(caseId);
+  const newBalance = Number(user.balance) - Number(c.price);
+  const winnings = Math.max(0, Number(skin.price) - Number(c.price));
+  await db
+    .update(usersTable)
+    .set({
+      balance: newBalance,
+      totalWinnings: sql`${usersTable.totalWinnings} + ${winnings}`,
+    })
+    .where(eq(usersTable.id, req.userId));
+  await db.insert(inventoryTable).values({
+    userId: req.userId,
+    skinId: skin.id,
+    source: "case",
+  });
+  // Live drops: log rare wins
+  if (Number(skin.price) >= 25) {
+    await db.insert(recentDropsTable).values({
+      userId: user.id,
+      username: user.username,
+      avatar: user.avatar,
+      skinId: skin.id,
+    });
+  }
+
+  res.json(
+    OpenCaseResponse.parse({
+      skin: skinToDto(skin),
+      newBalance,
+      rollSequence: buildRollSequence(pool, skin).map(skinToDto),
+    }),
+  );
+});
+
+// --- INVENTORY ---
+
+router.get("/inventory", async (req, res) => {
+  const rows = await db
+    .select({
+      inv: inventoryTable,
+      skin: skinsTable,
+      listing: marketListingsTable,
+    })
+    .from(inventoryTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, inventoryTable.skinId))
+    .leftJoin(
+      marketListingsTable,
+      and(
+        eq(marketListingsTable.inventoryItemId, inventoryTable.id),
+        eq(marketListingsTable.status, "active"),
+      ),
+    )
+    .where(eq(inventoryTable.userId, req.userId))
+    .orderBy(desc(inventoryTable.acquiredAt));
+
+  res.json(
+    GetInventoryResponse.parse(
+      rows.map((r) => ({
+        id: r.inv.id,
+        acquiredAt: r.inv.acquiredAt.toISOString(),
+        source: r.inv.source as "case" | "battle" | "market" | "deposit",
+        listed: !!r.listing,
+        listingPrice: r.listing ? Number(r.listing.price) : undefined,
+        skin: skinToDto(r.skin),
+      })),
+    ),
+  );
+});
+
+router.post("/inventory/:itemId/sell", async (req, res) => {
+  const itemId = req.params.itemId;
+  const [item] = await db
+    .select({ inv: inventoryTable, skin: skinsTable })
+    .from(inventoryTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, inventoryTable.skinId))
+    .where(and(eq(inventoryTable.id, itemId), eq(inventoryTable.userId, req.userId)))
+    .limit(1);
+  if (!item) {
+    res.status(404).json({ error: "Item not found" });
+    return;
+  }
+  // Cancel listing if any
+  await db
+    .update(marketListingsTable)
+    .set({ status: "cancelled" })
+    .where(
+      and(
+        eq(marketListingsTable.inventoryItemId, itemId),
+        eq(marketListingsTable.status, "active"),
+      ),
+    );
+  await db.delete(inventoryTable).where(eq(inventoryTable.id, itemId));
+  const sellPrice = Number(item.skin.price) * 0.85; // small spread
+  const [updated] = await db
+    .update(usersTable)
+    .set({ balance: sql`${usersTable.balance} + ${sellPrice}` })
+    .where(eq(usersTable.id, req.userId))
+    .returning();
+  res.json(userToDto(updated));
+});
+
+// --- MARKET ---
+
+router.get("/market", async (req, res) => {
+  const q = (req.query.q as string | undefined)?.trim();
+  const rarity = req.query.rarity as string | undefined;
+  const minPrice = req.query.minPrice ? Number(req.query.minPrice) : undefined;
+  const maxPrice = req.query.maxPrice ? Number(req.query.maxPrice) : undefined;
+  const sort = (req.query.sort as string | undefined) ?? "newest";
+  const limit = Math.min(200, Number(req.query.limit ?? 48));
+  const offset = Math.max(0, Number(req.query.offset ?? 0));
+
+  const wheres: any[] = [eq(marketListingsTable.status, "active")];
+  if (q) wheres.push(or(ilike(skinsTable.name, `%${q}%`), ilike(skinsTable.weapon, `%${q}%`)));
+  if (rarity) wheres.push(eq(skinsTable.rarity, rarity));
+  if (minPrice !== undefined) wheres.push(gte(marketListingsTable.price, minPrice));
+  if (maxPrice !== undefined) wheres.push(lte(marketListingsTable.price, maxPrice));
+
+  let orderBy: any;
+  if (sort === "price_asc") orderBy = asc(marketListingsTable.price);
+  else if (sort === "price_desc") orderBy = desc(marketListingsTable.price);
+  else orderBy = desc(marketListingsTable.listedAt);
+
+  const baseQuery = db
+    .select({
+      listing: marketListingsTable,
+      seller: usersTable,
+      skin: skinsTable,
+    })
+    .from(marketListingsTable)
+    .innerJoin(usersTable, eq(usersTable.id, marketListingsTable.sellerId))
+    .innerJoin(inventoryTable, eq(inventoryTable.id, marketListingsTable.inventoryItemId))
+    .innerJoin(skinsTable, eq(skinsTable.id, inventoryTable.skinId))
+    .where(and(...wheres));
+
+  const items = await baseQuery.orderBy(orderBy).limit(limit).offset(offset);
+
+  const totalRows = await db
+    .select({ c: sql<number>`count(*)` })
+    .from(marketListingsTable)
+    .innerJoin(inventoryTable, eq(inventoryTable.id, marketListingsTable.inventoryItemId))
+    .innerJoin(skinsTable, eq(skinsTable.id, inventoryTable.skinId))
+    .where(and(...wheres));
+
+  res.json(
+    ListMarketResponse.parse({
+      items: items.map((r) => ({
+        id: r.listing.id,
+        price: Number(r.listing.price),
+        listedAt: r.listing.listedAt.toISOString(),
+        sellerName: r.seller.username,
+        sellerAvatar: r.seller.avatar,
+        skin: skinToDto(r.skin),
+      })),
+      total: Number(totalRows[0]?.c ?? 0),
+    }),
+  );
+});
+
+router.post("/market", async (req, res) => {
+  const body = CreateListingBody.parse(req.body);
+  const [item] = await db
+    .select({ inv: inventoryTable, skin: skinsTable })
+    .from(inventoryTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, inventoryTable.skinId))
+    .where(and(eq(inventoryTable.id, body.inventoryItemId), eq(inventoryTable.userId, req.userId)))
+    .limit(1);
+  if (!item) {
+    res.status(404).json({ error: "Inventory item not found" });
+    return;
+  }
+  // Avoid duplicate active listings
+  const existing = await db
+    .select()
+    .from(marketListingsTable)
+    .where(
+      and(
+        eq(marketListingsTable.inventoryItemId, body.inventoryItemId),
+        eq(marketListingsTable.status, "active"),
+      ),
+    );
+  if (existing.length > 0) {
+    res.status(400).json({ error: "Item is already listed" });
+    return;
+  }
+  const [listing] = await db
+    .insert(marketListingsTable)
+    .values({
+      inventoryItemId: body.inventoryItemId,
+      sellerId: req.userId,
+      price: body.price,
+    })
+    .returning();
+  const [me] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId)).limit(1);
+  res.json({
+    id: listing.id,
+    price: Number(listing.price),
+    listedAt: listing.listedAt.toISOString(),
+    sellerName: me.username,
+    sellerAvatar: me.avatar,
+    skin: skinToDto(item.skin),
+  });
+});
+
+router.delete("/market/:listingId", async (req, res) => {
+  const listingId = req.params.listingId;
+  const [listing] = await db
+    .select()
+    .from(marketListingsTable)
+    .where(and(eq(marketListingsTable.id, listingId), eq(marketListingsTable.sellerId, req.userId)))
+    .limit(1);
+  if (!listing) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
+  await db
+    .update(marketListingsTable)
+    .set({ status: "cancelled" })
+    .where(eq(marketListingsTable.id, listingId));
+  res.json({ ok: true });
+});
+
+router.post("/market/:listingId/buy", async (req, res) => {
+  const listingId = req.params.listingId;
+  const [row] = await db
+    .select({
+      listing: marketListingsTable,
+      inv: inventoryTable,
+      skin: skinsTable,
+      seller: usersTable,
+    })
+    .from(marketListingsTable)
+    .innerJoin(inventoryTable, eq(inventoryTable.id, marketListingsTable.inventoryItemId))
+    .innerJoin(skinsTable, eq(skinsTable.id, inventoryTable.skinId))
+    .innerJoin(usersTable, eq(usersTable.id, marketListingsTable.sellerId))
+    .where(and(eq(marketListingsTable.id, listingId), eq(marketListingsTable.status, "active")))
+    .limit(1);
+  if (!row) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
+  if (row.listing.sellerId === req.userId) {
+    res.status(400).json({ error: "You cannot buy your own listing" });
+    return;
+  }
+  const [buyer] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId)).limit(1);
+  if (Number(buyer.balance) < Number(row.listing.price)) {
+    res.status(400).json({ error: "Insufficient balance" });
+    return;
+  }
+  // Transfer skin
+  await db.update(inventoryTable).set({ userId: req.userId, source: "market" }).where(eq(inventoryTable.id, row.inv.id));
+  await db.update(marketListingsTable).set({ status: "sold" }).where(eq(marketListingsTable.id, listingId));
+  // Pay seller, charge buyer
+  await db.update(usersTable).set({ balance: sql`${usersTable.balance} + ${row.listing.price}` }).where(eq(usersTable.id, row.listing.sellerId));
+  const [updatedBuyer] = await db
+    .update(usersTable)
+    .set({ balance: sql`${usersTable.balance} - ${row.listing.price}` })
+    .where(eq(usersTable.id, req.userId))
+    .returning();
+  res.json(userToDto(updatedBuyer));
+});
+
+// --- BATTLES ---
+
+async function buildBattleSummary(b: typeof battlesTable.$inferSelect) {
+  const players = await db
+    .select({ p: battlePlayersTable, u: usersTable })
+    .from(battlePlayersTable)
+    .leftJoin(usersTable, eq(usersTable.id, battlePlayersTable.userId))
+    .where(eq(battlePlayersTable.battleId, b.id))
+    .orderBy(asc(battlePlayersTable.slot));
+  const caseIds = (b.caseIds as string[]) ?? [];
+  const allCases = caseIds.length
+    ? await db.select().from(casesTable).where(inArray(casesTable.id, caseIds))
+    : [];
+  // Preserve ordering with duplicates
+  const caseMap = new Map(allCases.map((c) => [c.id, c]));
+  const orderedCases = caseIds.map((id) => caseMap.get(id)).filter(Boolean) as Case[];
+  const caseSummaries = await Promise.all(orderedCases.map(caseSummary));
+
+  // Aggregate won skins per slot from rounds
+  const rounds = await db
+    .select({ r: battleRoundsTable, s: skinsTable })
+    .from(battleRoundsTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, battleRoundsTable.skinId))
+    .where(eq(battleRoundsTable.battleId, b.id))
+    .orderBy(asc(battleRoundsTable.roundIndex), asc(battleRoundsTable.slot));
+  const wonBySlot = new Map<number, typeof skinsTable.$inferSelect[]>();
+  for (const row of rounds) {
+    const arr = wonBySlot.get(row.r.slot) ?? [];
+    arr.push(row.s);
+    wonBySlot.set(row.r.slot, arr);
+  }
+
+  return {
+    id: b.id,
+    status: b.status as "waiting" | "in_progress" | "completed",
+    mode: b.mode as "standard" | "crazy" | "group",
+    playerCount: b.playerCount,
+    players: players.map((p) => ({
+      slot: p.p.slot,
+      isBot: p.p.isBot,
+      totalValue: Number(p.p.totalValue),
+      user: p.u
+        ? userToDto(p.u)
+        : {
+            id: `bot-${b.id}-${p.p.slot}`,
+            username: `Bot ${p.p.slot}`,
+            avatar: avatarForSeed(`bot-${b.id}-${p.p.slot}`),
+            balance: 0,
+            totalWinnings: 0,
+            createdAt: b.createdAt.toISOString(),
+          },
+      wonSkins: (wonBySlot.get(p.p.slot) ?? []).map(skinToDto),
+    })),
+    cases: caseSummaries,
+    totalCost: Number(b.totalCost),
+    winnerSlot: b.winnerSlot ?? undefined,
+    createdAt: b.createdAt.toISOString(),
+    rounds: (() => {
+      const byRound = new Map<number, { roundIndex: number; drops: { slot: number; skin: ReturnType<typeof skinToDto> }[] }>();
+      for (const r of rounds) {
+        const ri = r.r.roundIndex;
+        if (!byRound.has(ri)) byRound.set(ri, { roundIndex: ri, drops: [] });
+        byRound.get(ri)!.drops.push({ slot: r.r.slot, skin: skinToDto(r.s) });
+      }
+      return Array.from(byRound.values());
+    })(),
+  };
+}
+
+router.get("/battles", async (req, res) => {
+  const status = req.query.status as string | undefined;
+  const where = status ? eq(battlesTable.status, status) : undefined;
+  const battles = await db
+    .select()
+    .from(battlesTable)
+    .where(where as any)
+    .orderBy(desc(battlesTable.createdAt))
+    .limit(50);
+  const summaries = await Promise.all(battles.map(buildBattleSummary));
+  // Strip rounds for list shape (not in Battle schema)
+  res.json(
+    ListBattlesResponse.parse(
+      summaries.map(({ rounds, ...rest }) => rest),
+    ),
+  );
+});
+
+router.post("/battles", async (req, res) => {
+  const body = CreateBattleBody.parse(req.body);
+  if (body.caseIds.length === 0) {
+    res.status(400).json({ error: "Need at least one case" });
+    return;
+  }
+  // Validate cases exist
+  const cases = await db.select().from(casesTable).where(inArray(casesTable.id, body.caseIds));
+  if (cases.length === 0) {
+    res.status(400).json({ error: "Invalid cases" });
+    return;
+  }
+  const caseMap = new Map(cases.map((c) => [c.id, c]));
+  const totalCost = body.caseIds.reduce((s, id) => s + Number(caseMap.get(id)?.price ?? 0), 0);
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId)).limit(1);
+  if (Number(user.balance) < totalCost) {
+    res.status(400).json({ error: "Insufficient balance" });
+    return;
+  }
+  await db
+    .update(usersTable)
+    .set({ balance: sql`${usersTable.balance} - ${totalCost}` })
+    .where(eq(usersTable.id, req.userId));
+
+  const [battle] = await db
+    .insert(battlesTable)
+    .values({
+      status: "waiting",
+      mode: body.mode,
+      playerCount: body.playerCount,
+      totalCost,
+      caseIds: body.caseIds,
+    })
+    .returning();
+  await db.insert(battlePlayersTable).values({
+    battleId: battle.id,
+    slot: 0,
+    userId: req.userId,
+    isBot: false,
+  });
+  const summary = await buildBattleSummary(battle);
+  // Strip rounds for Battle list-shape response
+  const { rounds: _r, ...battleDto } = summary;
+  res.json(battleDto);
+});
+
+router.get("/battles/:battleId", async (req, res) => {
+  const battleId = req.params.battleId;
+  const [b] = await db.select().from(battlesTable).where(eq(battlesTable.id, battleId)).limit(1);
+  if (!b) {
+    res.status(404).json({ error: "Battle not found" });
+    return;
+  }
+  const summary = await buildBattleSummary(b);
+  res.json(GetBattleResponse.parse(summary));
+});
+
+async function startBattle(battleId: string) {
+  const [b] = await db.select().from(battlesTable).where(eq(battlesTable.id, battleId)).limit(1);
+  if (!b || b.status !== "waiting") return;
+  const players = await db
+    .select()
+    .from(battlePlayersTable)
+    .where(eq(battlePlayersTable.battleId, battleId))
+    .orderBy(asc(battlePlayersTable.slot));
+  if (players.length < b.playerCount) return;
+
+  const caseIds = b.caseIds as string[];
+  const totals = new Map<number, number>();
+  for (const p of players) totals.set(p.slot, 0);
+
+  // For the human player, we award skins to inventory.
+  const humanPlayer = players.find((p) => !p.isBot && p.userId);
+
+  for (let roundIndex = 0; roundIndex < caseIds.length; roundIndex++) {
+    const caseId = caseIds[roundIndex];
+    for (const p of players) {
+      const { skin } = await pickFromCase(caseId);
+      await db.insert(battleRoundsTable).values({
+        battleId,
+        roundIndex,
+        slot: p.slot,
+        skinId: skin.id,
+      });
+      totals.set(p.slot, (totals.get(p.slot) ?? 0) + Number(skin.price));
+      if (humanPlayer && p.id === humanPlayer.id) {
+        await db.insert(inventoryTable).values({
+          userId: p.userId!,
+          skinId: skin.id,
+          source: "battle",
+        });
+      }
+    }
+  }
+  // Update player totals
+  for (const p of players) {
+    await db
+      .update(battlePlayersTable)
+      .set({ totalValue: totals.get(p.slot) ?? 0 })
+      .where(eq(battlePlayersTable.id, p.id));
+  }
+  // Determine winner
+  let winnerSlot: number;
+  const slots = [...totals.entries()];
+  if (b.mode === "crazy") {
+    slots.sort((a, b2) => a[1] - b2[1]);
+  } else {
+    slots.sort((a, b2) => b2[1] - a[1]);
+  }
+  winnerSlot = slots[0][0];
+
+  await db
+    .update(battlesTable)
+    .set({ status: "completed", winnerSlot })
+    .where(eq(battlesTable.id, battleId));
+
+  // If human won, credit winnings (totalCost is already paid by creator; bots are free)
+  if (humanPlayer && humanPlayer.slot === winnerSlot) {
+    const winValue = totals.get(winnerSlot) ?? 0;
+    await db
+      .update(usersTable)
+      .set({ totalWinnings: sql`${usersTable.totalWinnings} + ${winValue}` })
+      .where(eq(usersTable.id, humanPlayer.userId!));
+  }
+}
+
+router.post("/battles/:battleId/join", async (req, res) => {
+  const battleId = req.params.battleId;
+  const body = JoinBattleBody.parse(req.body ?? {});
+  const [b] = await db.select().from(battlesTable).where(eq(battlesTable.id, battleId)).limit(1);
+  if (!b) {
+    res.status(404).json({ error: "Battle not found" });
+    return;
+  }
+  if (b.status !== "waiting") {
+    res.status(400).json({ error: "Battle already started" });
+    return;
+  }
+  const players = await db
+    .select()
+    .from(battlePlayersTable)
+    .where(eq(battlePlayersTable.battleId, battleId))
+    .orderBy(asc(battlePlayersTable.slot));
+  const slotsTaken = new Set(players.map((p) => p.slot));
+  const meAlreadyIn = players.some((p) => p.userId === req.userId);
+
+  // Add the human if room and not already in
+  if (!meAlreadyIn && players.length < b.playerCount && !body.fillBots) {
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId)).limit(1);
+    if (Number(user.balance) < Number(b.totalCost)) {
+      res.status(400).json({ error: "Insufficient balance" });
+      return;
+    }
+    // Joining costs the same as creating
+    await db
+      .update(usersTable)
+      .set({ balance: sql`${usersTable.balance} - ${b.totalCost}` })
+      .where(eq(usersTable.id, req.userId));
+    let nextSlot = 0;
+    while (slotsTaken.has(nextSlot)) nextSlot++;
+    await db.insert(battlePlayersTable).values({
+      battleId,
+      slot: nextSlot,
+      userId: req.userId,
+      isBot: false,
+    });
+  }
+
+  // Optionally fill remaining slots with bots
+  if (body.fillBots) {
+    const refreshed = await db
+      .select()
+      .from(battlePlayersTable)
+      .where(eq(battlePlayersTable.battleId, battleId));
+    const taken = new Set(refreshed.map((p) => p.slot));
+    for (let s = 0; s < b.playerCount; s++) {
+      if (!taken.has(s)) {
+        await db.insert(battlePlayersTable).values({
+          battleId,
+          slot: s,
+          isBot: true,
+        });
+      }
+    }
+  }
+
+  // If full, auto-start
+  const after = await db
+    .select()
+    .from(battlePlayersTable)
+    .where(eq(battlePlayersTable.battleId, battleId));
+  if (after.length >= b.playerCount) {
+    await db.update(battlesTable).set({ status: "in_progress" }).where(eq(battlesTable.id, battleId));
+    await startBattle(battleId);
+  }
+
+  const [bb] = await db.select().from(battlesTable).where(eq(battlesTable.id, battleId)).limit(1);
+  const summary = await buildBattleSummary(bb);
+  res.json(GetBattleResponse.parse(summary));
+});
+
+// --- STATS ---
+
+router.get("/stats/overview", async (_req, res) => {
+  const [opened] = await db.select({ c: sql<number>`count(*)` }).from(inventoryTable);
+  const [battles] = await db.select({ c: sql<number>`count(*)` }).from(battlesTable);
+  const dropsRes = await db
+    .select({
+      d: recentDropsTable,
+      s: skinsTable,
+    })
+    .from(recentDropsTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, recentDropsTable.skinId))
+    .orderBy(desc(skinsTable.price))
+    .limit(1);
+  const biggest = dropsRes[0];
+  const [usersCount] = await db.select({ c: sql<number>`count(*)` }).from(usersTable);
+
+  res.json(
+    GetStatsOverviewResponse.parse({
+      totalCasesOpened: Number(opened?.c ?? 0),
+      totalBattlesPlayed: Number(battles?.c ?? 0),
+      biggestWin: biggest
+        ? {
+            amount: Number(biggest.s.price),
+            username: biggest.d.username,
+            skinName: `${biggest.s.weapon} | ${biggest.s.name}`,
+            skinImage: biggest.s.image,
+          }
+        : {
+            amount: 0,
+            username: "—",
+            skinName: "—",
+            skinImage: "",
+          },
+      onlineCount: 1200 + (Number(usersCount?.c ?? 0) % 800),
+    }),
+  );
+});
+
+router.get("/stats/recent-drops", async (_req, res) => {
+  const rows = await db
+    .select({ d: recentDropsTable, s: skinsTable })
+    .from(recentDropsTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, recentDropsTable.skinId))
+    .orderBy(desc(recentDropsTable.droppedAt))
+    .limit(20);
+  res.json(
+    GetRecentDropsResponse.parse(
+      rows.map((r) => ({
+        id: r.d.id,
+        username: r.d.username,
+        avatar: r.d.avatar,
+        skin: skinToDto(r.s),
+        droppedAt: r.d.droppedAt.toISOString(),
+      })),
+    ),
+  );
+});
+
+router.get("/stats/top-players", async (_req, res) => {
+  const top = await db
+    .select()
+    .from(usersTable)
+    .orderBy(desc(usersTable.totalWinnings))
+    .limit(10);
+  // Pick a "biggest skin" for each: pick highest priced inventory if any, else
+  // a random covert from skins.
+  const result = await Promise.all(
+    top.map(async (u) => {
+      const inv = await db
+        .select({ s: skinsTable })
+        .from(inventoryTable)
+        .innerJoin(skinsTable, eq(skinsTable.id, inventoryTable.skinId))
+        .where(eq(inventoryTable.userId, u.id))
+        .orderBy(desc(skinsTable.price))
+        .limit(1);
+      let biggest;
+      if (inv.length > 0) {
+        biggest = {
+          name: `${inv[0].s.weapon} | ${inv[0].s.name}`,
+          image: inv[0].s.image,
+          price: Number(inv[0].s.price),
+        };
+      } else {
+        const fallback = await db
+          .select()
+          .from(skinsTable)
+          .orderBy(desc(skinsTable.price))
+          .limit(1);
+        biggest = {
+          name: `${fallback[0].weapon} | ${fallback[0].name}`,
+          image: fallback[0].image,
+          price: Number(fallback[0].price),
+        };
+      }
+      return {
+        username: u.username,
+        avatar: u.avatar,
+        totalWinnings: Number(u.totalWinnings),
+        biggestSkin: biggest,
+      };
+    }),
+  );
+  res.json(GetTopPlayersResponse.parse(result));
+});
+
+export default router;

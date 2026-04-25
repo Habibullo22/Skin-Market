@@ -1,20 +1,132 @@
-// Export your models here. Add one export per file
-// export * from "./posts";
-//
-// Each model/table should ideally be split into different files.
-// Each model/table should define a Drizzle table, insert schema, and types:
-//
-//   import { pgTable, text, serial } from "drizzle-orm/pg-core";
-//   import { createInsertSchema } from "drizzle-zod";
-//   import { z } from "zod/v4";
-//
-//   export const postsTable = pgTable("posts", {
-//     id: serial("id").primaryKey(),
-//     title: text("title").notNull(),
-//   });
-//
-//   export const insertPostSchema = createInsertSchema(postsTable).omit({ id: true });
-//   export type InsertPost = z.infer<typeof insertPostSchema>;
-//   export type Post = typeof postsTable.$inferSelect;
+import {
+  pgTable,
+  text,
+  integer,
+  timestamp,
+  doublePrecision,
+  boolean,
+  uuid,
+  jsonb,
+} from "drizzle-orm/pg-core";
 
-export {}
+export const usersTable = pgTable("users", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  username: text("username").notNull(),
+  avatar: text("avatar").notNull(),
+  balance: doublePrecision("balance").notNull().default(1000),
+  totalWinnings: doublePrecision("total_winnings").notNull().default(0),
+  isBot: boolean("is_bot").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const skinsTable = pgTable("skins", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  weapon: text("weapon").notNull(),
+  rarity: text("rarity").notNull(),
+  wear: text("wear").notNull(),
+  image: text("image").notNull(),
+  price: doublePrecision("price").notNull(),
+  collection: text("collection").notNull(),
+  statTrak: boolean("stat_trak").notNull().default(false),
+});
+
+export const casesTable = pgTable("cases", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  image: text("image").notNull(),
+  price: doublePrecision("price").notNull(),
+  tag: text("tag"),
+});
+
+export const caseItemsTable = pgTable("case_items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  caseId: text("case_id")
+    .notNull()
+    .references(() => casesTable.id, { onDelete: "cascade" }),
+  skinId: text("skin_id")
+    .notNull()
+    .references(() => skinsTable.id),
+  weight: doublePrecision("weight").notNull(),
+});
+
+export const inventoryTable = pgTable("inventory", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => usersTable.id, { onDelete: "cascade" }),
+  skinId: text("skin_id")
+    .notNull()
+    .references(() => skinsTable.id),
+  source: text("source").notNull(),
+  acquiredAt: timestamp("acquired_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const marketListingsTable = pgTable("market_listings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  inventoryItemId: uuid("inventory_item_id")
+    .notNull()
+    .references(() => inventoryTable.id, { onDelete: "cascade" }),
+  sellerId: uuid("seller_id")
+    .notNull()
+    .references(() => usersTable.id, { onDelete: "cascade" }),
+  price: doublePrecision("price").notNull(),
+  status: text("status").notNull().default("active"),
+  listedAt: timestamp("listed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const battlesTable = pgTable("battles", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  status: text("status").notNull().default("waiting"),
+  mode: text("mode").notNull().default("standard"),
+  playerCount: integer("player_count").notNull(),
+  totalCost: doublePrecision("total_cost").notNull(),
+  winnerSlot: integer("winner_slot"),
+  caseIds: jsonb("case_ids").notNull().$type<string[]>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const battlePlayersTable = pgTable("battle_players", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  battleId: uuid("battle_id")
+    .notNull()
+    .references(() => battlesTable.id, { onDelete: "cascade" }),
+  slot: integer("slot").notNull(),
+  userId: uuid("user_id").references(() => usersTable.id),
+  isBot: boolean("is_bot").notNull().default(false),
+  totalValue: doublePrecision("total_value").notNull().default(0),
+});
+
+export const battleRoundsTable = pgTable("battle_rounds", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  battleId: uuid("battle_id")
+    .notNull()
+    .references(() => battlesTable.id, { onDelete: "cascade" }),
+  roundIndex: integer("round_index").notNull(),
+  slot: integer("slot").notNull(),
+  skinId: text("skin_id")
+    .notNull()
+    .references(() => skinsTable.id),
+});
+
+export const recentDropsTable = pgTable("recent_drops", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull(),
+  username: text("username").notNull(),
+  avatar: text("avatar").notNull(),
+  skinId: text("skin_id")
+    .notNull()
+    .references(() => skinsTable.id),
+  droppedAt: timestamp("dropped_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type User = typeof usersTable.$inferSelect;
+export type Skin = typeof skinsTable.$inferSelect;
+export type Case = typeof casesTable.$inferSelect;
+export type CaseItem = typeof caseItemsTable.$inferSelect;
+export type InventoryItem = typeof inventoryTable.$inferSelect;
+export type MarketListingRow = typeof marketListingsTable.$inferSelect;
+export type BattleRow = typeof battlesTable.$inferSelect;
+export type BattlePlayerRow = typeof battlePlayersTable.$inferSelect;
+export type BattleRoundRow = typeof battleRoundsTable.$inferSelect;
+export type RecentDropRow = typeof recentDropsTable.$inferSelect;

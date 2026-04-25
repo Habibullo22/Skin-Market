@@ -3,20 +3,26 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Skinoz CS2 skins case opening, battles, and marketplace API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: user
+  - name: skins
+  - name: cases
+  - name: battles
+  - name: market
+  - name: inventory
+  - name: stats
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +30,635 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /me:
+    get:
+      operationId: getMe
+      tags: [user]
+      summary: Get current demo user (auto-created)
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /me/deposit:
+    post:
+      operationId: deposit
+      tags: [user]
+      summary: Add coins to balance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DepositInput"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /skins:
+    get:
+      operationId: listSkins
+      tags: [skins]
+      summary: List skins (search/filter/paginate)
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: rarity
+          schema: { type: string }
+        - in: query
+          name: weapon
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 48 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Skin list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkinList"
+
+  /cases:
+    get:
+      operationId: listCases
+      tags: [cases]
+      summary: List all cases
+      responses:
+        "200":
+          description: Case list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Case"
+
+  /cases/{caseId}:
+    get:
+      operationId: getCase
+      tags: [cases]
+      summary: Get case with item pool and odds
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Case detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseDetail"
+
+  /cases/{caseId}/open:
+    post:
+      operationId: openCase
+      tags: [cases]
+      summary: Open a case and receive a skin
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Drop result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseOpenResult"
+
+  /battles:
+    get:
+      operationId: listBattles
+      tags: [battles]
+      summary: List active and recent battles
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [waiting, in_progress, completed]
+      responses:
+        "200":
+          description: Battle list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Battle"
+    post:
+      operationId: createBattle
+      tags: [battles]
+      summary: Create a new case battle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBattleInput"
+      responses:
+        "200":
+          description: Created battle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Battle"
+
+  /battles/{battleId}:
+    get:
+      operationId: getBattle
+      tags: [battles]
+      summary: Get battle details with rounds
+      parameters:
+        - in: path
+          name: battleId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Battle detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BattleDetail"
+
+  /battles/{battleId}/join:
+    post:
+      operationId: joinBattle
+      tags: [battles]
+      summary: Join a waiting battle (auto-fills bot if needed)
+      parameters:
+        - in: path
+          name: battleId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinBattleInput"
+      responses:
+        "200":
+          description: Updated battle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BattleDetail"
+
+  /market:
+    get:
+      operationId: listMarket
+      tags: [market]
+      summary: Browse market listings
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: rarity
+          schema: { type: string }
+        - in: query
+          name: minPrice
+          schema: { type: number }
+        - in: query
+          name: maxPrice
+          schema: { type: number }
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [price_asc, price_desc, newest]
+        - in: query
+          name: limit
+          schema: { type: integer, default: 48 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Market listings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketList"
+    post:
+      operationId: createListing
+      tags: [market]
+      summary: List an inventory item for sale
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateListingInput"
+      responses:
+        "200":
+          description: Created listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketListing"
+
+  /market/{listingId}:
+    delete:
+      operationId: cancelListing
+      tags: [market]
+      summary: Cancel a listing (returns skin to inventory)
+      parameters:
+        - in: path
+          name: listingId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
+
+  /market/{listingId}/buy:
+    post:
+      operationId: buyListing
+      tags: [market]
+      summary: Buy a market listing
+      parameters:
+        - in: path
+          name: listingId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /inventory:
+    get:
+      operationId: getInventory
+      tags: [inventory]
+      summary: Current user's skin inventory
+      responses:
+        "200":
+          description: Inventory
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryItem"
+
+  /inventory/{itemId}/sell:
+    post:
+      operationId: quickSellItem
+      tags: [inventory]
+      summary: Quick sell an inventory item back to the platform
+      parameters:
+        - in: path
+          name: itemId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /stats/overview:
+    get:
+      operationId: getStatsOverview
+      tags: [stats]
+      summary: Site overview stats (totals, biggest win, online count)
+      responses:
+        "200":
+          description: Overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsOverview"
+
+  /stats/recent-drops:
+    get:
+      operationId: getRecentDrops
+      tags: [stats]
+      summary: Live feed of recent rare drops across the site
+      responses:
+        "200":
+          description: Drops
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecentDrop"
+
+  /stats/top-players:
+    get:
+      operationId: getTopPlayers
+      tags: [stats]
+      summary: Top players by total winnings
+      responses:
+        "200":
+          description: Players
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TopPlayer"
+
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
+        status: { type: string }
+
+    SimpleOk:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+
+    User:
+      type: object
+      required: [id, username, avatar, balance, totalWinnings, createdAt]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        avatar: { type: string }
+        balance: { type: number, description: "Coin balance" }
+        totalWinnings: { type: number }
+        createdAt: { type: string, format: date-time }
+
+    DepositInput:
+      type: object
+      required: [amount]
+      properties:
+        amount: { type: number, minimum: 1 }
+
+    Skin:
+      type: object
+      required: [id, name, weapon, rarity, wear, image, price, collection]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        weapon: { type: string }
+        rarity:
+          type: string
+          enum: [consumer, industrial, milspec, restricted, classified, covert, contraband, gold]
+        wear:
+          type: string
+          enum: [FN, MW, FT, WW, BS]
+        image: { type: string, description: "Image URL" }
+        price: { type: number }
+        collection: { type: string }
+        statTrak: { type: boolean }
+
+    SkinList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Skin"
+        total: { type: integer }
+
+    Case:
+      type: object
+      required: [id, name, image, price, itemCount, highestValue]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        image: { type: string }
+        price: { type: number }
+        itemCount: { type: integer }
+        highestValue: { type: number }
+        tag: { type: string, description: "e.g. NEW, HOT, FREE" }
+
+    CaseItem:
+      type: object
+      required: [skin, odds]
+      properties:
+        skin:
+          $ref: "#/components/schemas/Skin"
+        odds: { type: number, description: "0-1 probability" }
+
+    CaseDetail:
+      allOf:
+        - $ref: "#/components/schemas/Case"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/CaseItem"
+
+    CaseOpenResult:
+      type: object
+      required: [skin, newBalance, rollSequence]
+      properties:
+        skin:
+          $ref: "#/components/schemas/Skin"
+        newBalance: { type: number }
+        rollSequence:
+          type: array
+          description: "Sequence of skins for the spinning animation; last item is the actual win"
+          items:
+            $ref: "#/components/schemas/Skin"
+
+    BattlePlayer:
+      type: object
+      required: [slot, isBot, totalValue]
+      properties:
+        slot: { type: integer }
+        user:
+          $ref: "#/components/schemas/User"
+        isBot: { type: boolean }
+        totalValue: { type: number }
+        wonSkins:
+          type: array
+          items:
+            $ref: "#/components/schemas/Skin"
+
+    Battle:
+      type: object
+      required: [id, status, mode, playerCount, players, cases, totalCost, createdAt]
+      properties:
+        id: { type: string }
         status:
           type: string
-      required:
-        - status
+          enum: [waiting, in_progress, completed]
+        mode:
+          type: string
+          enum: [standard, crazy, group]
+          description: "standard=highest wins, crazy=lowest wins, group=team vs team"
+        playerCount: { type: integer, description: "2,3,4" }
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/BattlePlayer"
+        cases:
+          type: array
+          items:
+            $ref: "#/components/schemas/Case"
+        totalCost: { type: number }
+        winnerSlot: { type: integer }
+        createdAt: { type: string, format: date-time }
 
+    BattleRound:
+      type: object
+      required: [roundIndex, drops]
+      properties:
+        roundIndex: { type: integer }
+        drops:
+          type: array
+          description: "One drop per player slot"
+          items:
+            type: object
+            required: [slot, skin]
+            properties:
+              slot: { type: integer }
+              skin:
+                $ref: "#/components/schemas/Skin"
+
+    BattleDetail:
+      allOf:
+        - $ref: "#/components/schemas/Battle"
+        - type: object
+          required: [rounds]
+          properties:
+            rounds:
+              type: array
+              items:
+                $ref: "#/components/schemas/BattleRound"
+
+    CreateBattleInput:
+      type: object
+      required: [caseIds, playerCount, mode]
+      properties:
+        caseIds:
+          type: array
+          items: { type: string }
+          minItems: 1
+        playerCount:
+          type: integer
+          enum: [2, 3, 4]
+        mode:
+          type: string
+          enum: [standard, crazy, group]
+
+    JoinBattleInput:
+      type: object
+      properties:
+        fillBots: { type: boolean, description: "Fill remaining slots with bots and start now" }
+
+    MarketListing:
+      type: object
+      required: [id, price, listedAt, sellerName, sellerAvatar, skin]
+      properties:
+        id: { type: string }
+        price: { type: number }
+        listedAt: { type: string, format: date-time }
+        sellerName: { type: string }
+        sellerAvatar: { type: string }
+        skin:
+          $ref: "#/components/schemas/Skin"
+
+    MarketList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MarketListing"
+        total: { type: integer }
+
+    CreateListingInput:
+      type: object
+      required: [inventoryItemId, price]
+      properties:
+        inventoryItemId: { type: string }
+        price: { type: number, minimum: 0.01 }
+
+    InventoryItem:
+      type: object
+      required: [id, acquiredAt, source, skin]
+      properties:
+        id: { type: string }
+        acquiredAt: { type: string, format: date-time }
+        source:
+          type: string
+          enum: [case, battle, market, deposit]
+        listed: { type: boolean }
+        listingPrice: { type: number }
+        skin:
+          $ref: "#/components/schemas/Skin"
+
+    StatsOverview:
+      type: object
+      required: [totalCasesOpened, totalBattlesPlayed, biggestWin, onlineCount]
+      properties:
+        totalCasesOpened: { type: integer }
+        totalBattlesPlayed: { type: integer }
+        biggestWin:
+          type: object
+          required: [amount, username, skinName, skinImage]
+          properties:
+            amount: { type: number }
+            username: { type: string }
+            skinName: { type: string }
+            skinImage: { type: string }
+        onlineCount: { type: integer }
+
+    RecentDrop:
+      type: object
+      required: [id, username, avatar, skin, droppedAt]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        avatar: { type: string }
+        skin:
+          $ref: "#/components/schemas/Skin"
+        droppedAt: { type: string, format: date-time }
+
+    TopPlayer:
+      type: object
+      required: [username, avatar, totalWinnings, biggestSkin]
+      properties:
+        username: { type: string }
+        avatar: { type: string }
+        totalWinnings: { type: number }
+        biggestSkin:
+          type: object
+          required: [name, image, price]
+          properties:
+            name: { type: string }
+            image: { type: string }
+            price: { type: number }
