@@ -1,0 +1,366 @@
+import { useState } from "react";
+import { useLocation } from "wouter";
+import {
+  useGetMe,
+  useAdminGetStats,
+  useAdminListUsers,
+  useAdminUpdateUser,
+  useListCases,
+  useAdminUpdateCase,
+  getAdminListUsersQueryKey,
+  getListCasesQueryKey,
+  getAdminGetStatsQueryKey,
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { Switch } from "../components/ui/switch";
+import { useToast } from "../hooks/use-toast";
+import { formatCoins } from "../lib/utils";
+import {
+  Shield,
+  Users,
+  Package as PackageIcon,
+  Coins as CoinsIcon,
+  TrendingUp,
+} from "lucide-react";
+
+function StatCard({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string | number;
+  icon: React.ReactNode;
+}) {
+  return (
+    <div className="bg-card border border-border rounded-lg p-4 flex items-center gap-3">
+      <div className="w-10 h-10 rounded-md bg-primary/20 text-primary flex items-center justify-center">
+        {icon}
+      </div>
+      <div>
+        <div className="text-xs uppercase tracking-wider text-muted-foreground">{label}</div>
+        <div className="text-xl font-black">{value}</div>
+      </div>
+    </div>
+  );
+}
+
+export default function Admin() {
+  const [, setLocation] = useLocation();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const { data: me, isLoading } = useGetMe();
+  const [userSearch, setUserSearch] = useState("");
+
+  const { data: stats } = useAdminGetStats({ query: { enabled: !!me?.isAdmin } });
+  const { data: users = [] } = useAdminListUsers(
+    { q: userSearch || undefined },
+    { query: { enabled: !!me?.isAdmin } },
+  );
+  const { data: cases = [] } = useListCases({ query: { enabled: !!me?.isAdmin } });
+
+  const updateUser = useAdminUpdateUser();
+  const updateCase = useAdminUpdateCase();
+
+  if (isLoading) {
+    return <div className="text-center py-12">Loading…</div>;
+  }
+  if (!me) {
+    setLocation("/login");
+    return null;
+  }
+  if (!me.isAdmin) {
+    return (
+      <div className="max-w-md mx-auto bg-card border border-border rounded-lg p-8 text-center">
+        <Shield className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+        <h1 className="text-2xl font-black mb-2">Access denied</h1>
+        <p className="text-muted-foreground">You need admin privileges to view this page.</p>
+      </div>
+    );
+  }
+
+  const refreshUsers = () => {
+    queryClient.invalidateQueries({ queryKey: getAdminListUsersQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getAdminGetStatsQueryKey() });
+  };
+  const refreshCases = () => {
+    queryClient.invalidateQueries({ queryKey: getListCasesQueryKey() });
+  };
+
+  const handleAddCoins = (id: string, current: number, delta: number) => {
+    updateUser.mutate(
+      { id, data: { balance: current + delta } },
+      {
+        onSuccess: () => {
+          toast({ title: "Balance updated" });
+          refreshUsers();
+        },
+      },
+    );
+  };
+
+  const handleSetBalance = (id: string, value: string) => {
+    const balance = Number(value);
+    if (!Number.isFinite(balance) || balance < 0) return;
+    updateUser.mutate(
+      { id, data: { balance } },
+      { onSuccess: () => refreshUsers() },
+    );
+  };
+
+  const handleToggleAdmin = (id: string, isAdmin: boolean) => {
+    updateUser.mutate(
+      { id, data: { isAdmin } },
+      {
+        onSuccess: () => {
+          toast({ title: isAdmin ? "Promoted to admin" : "Removed admin" });
+          refreshUsers();
+        },
+      },
+    );
+  };
+  const handleToggleBan = (id: string, isBanned: boolean) => {
+    updateUser.mutate(
+      { id, data: { isBanned } },
+      {
+        onSuccess: () => {
+          toast({ title: isBanned ? "User banned" : "User unbanned" });
+          refreshUsers();
+        },
+      },
+    );
+  };
+
+  const handleCasePrice = (id: string, value: string) => {
+    const price = Number(value);
+    if (!Number.isFinite(price) || price < 0) return;
+    updateCase.mutate(
+      { id, data: { price } },
+      {
+        onSuccess: () => {
+          toast({ title: "Case price updated" });
+          refreshCases();
+        },
+      },
+    );
+  };
+
+  const handleCaseTag = (id: string, tag: string) => {
+    updateCase.mutate(
+      { id, data: { tag: tag.trim() || null } as any },
+      {
+        onSuccess: () => {
+          toast({ title: "Case tag updated" });
+          refreshCases();
+        },
+      },
+    );
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto w-full flex flex-col gap-6">
+      <div className="flex items-center gap-3">
+        <Shield className="w-8 h-8 text-primary" />
+        <h1 className="text-3xl font-black uppercase tracking-wider">Admin Panel</h1>
+      </div>
+
+      {stats && (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <StatCard
+            label="Real users"
+            value={stats.totalRealUsers}
+            icon={<Users className="w-5 h-5" />}
+          />
+          <StatCard
+            label="Bots"
+            value={stats.totalUsers - stats.totalRealUsers}
+            icon={<Users className="w-5 h-5" />}
+          />
+          <StatCard
+            label="Cases opened"
+            value={stats.totalCasesOpened}
+            icon={<PackageIcon className="w-5 h-5" />}
+          />
+          <StatCard
+            label="Battles played"
+            value={stats.totalBattlesPlayed}
+            icon={<TrendingUp className="w-5 h-5" />}
+          />
+          <StatCard
+            label="Coins out there"
+            value={formatCoins(stats.totalCoinsCirculating)}
+            icon={<CoinsIcon className="w-5 h-5" />}
+          />
+          <StatCard
+            label="Inventory value"
+            value={formatCoins(stats.totalInventoryValue)}
+            icon={<PackageIcon className="w-5 h-5" />}
+          />
+        </div>
+      )}
+
+      <Tabs defaultValue="users" className="w-full">
+        <TabsList>
+          <TabsTrigger value="users">Users</TabsTrigger>
+          <TabsTrigger value="cases">Cases</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="users" className="mt-4">
+          <div className="bg-card border border-border rounded-lg p-4">
+            <div className="mb-4">
+              <Input
+                placeholder="Search by username…"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                className="max-w-sm"
+              />
+            </div>
+            <div className="overflow-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>User</TableHead>
+                    <TableHead>Balance</TableHead>
+                    <TableHead>Total winnings</TableHead>
+                    <TableHead>Admin</TableHead>
+                    <TableHead>Banned</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {users.map((u) => (
+                    <TableRow key={u.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <img
+                            src={u.avatar}
+                            alt={u.username}
+                            className="w-8 h-8 rounded-md bg-secondary"
+                          />
+                          <div>
+                            <div className="font-semibold">{u.username}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {u.id.slice(0, 8)}…
+                            </div>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          defaultValue={u.balance}
+                          className="w-28"
+                          onBlur={(e) => {
+                            if (Number(e.target.value) !== u.balance)
+                              handleSetBalance(u.id, e.target.value);
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell className="text-yellow-500 font-semibold">
+                        {formatCoins(u.totalWinnings)}
+                      </TableCell>
+                      <TableCell>
+                        <Switch
+                          checked={u.isAdmin}
+                          onCheckedChange={(v) => handleToggleAdmin(u.id, v)}
+                          disabled={u.id === me.id && u.isAdmin}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Switch
+                          checked={u.isBanned}
+                          onCheckedChange={(v) => handleToggleBan(u.id, v)}
+                          disabled={u.id === me.id}
+                        />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleAddCoins(u.id, u.balance, 1000)}
+                        >
+                          +1k
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {users.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-center text-muted-foreground py-6">
+                        No users found.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="cases" className="mt-4">
+          <div className="bg-card border border-border rounded-lg p-4 overflow-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Case</TableHead>
+                  <TableHead>Items</TableHead>
+                  <TableHead>Highest value</TableHead>
+                  <TableHead>Price</TableHead>
+                  <TableHead>Tag</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {cases.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <img src={c.image} alt={c.name} className="w-10 h-10 object-contain" />
+                        <span className="font-semibold">{c.name}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell>{c.itemCount}</TableCell>
+                    <TableCell>{formatCoins(c.highestValue)}</TableCell>
+                    <TableCell>
+                      <Input
+                        type="number"
+                        defaultValue={c.price}
+                        className="w-24"
+                        onBlur={(e) => {
+                          if (Number(e.target.value) !== c.price)
+                            handleCasePrice(c.id, e.target.value);
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Input
+                        type="text"
+                        defaultValue={c.tag ?? ""}
+                        placeholder="NEW / HOT / FREE"
+                        className="w-32"
+                        onBlur={(e) => {
+                          if ((e.target.value ?? "") !== (c.tag ?? ""))
+                            handleCaseTag(c.id, e.target.value);
+                        }}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

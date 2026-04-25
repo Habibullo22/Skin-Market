@@ -11,11 +11,14 @@ import {
 
 export const usersTable = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
-  username: text("username").notNull(),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash"),
   avatar: text("avatar").notNull(),
   balance: doublePrecision("balance").notNull().default(1000),
   totalWinnings: doublePrecision("total_winnings").notNull().default(0),
   isBot: boolean("is_bot").notNull().default(false),
+  isAdmin: boolean("is_admin").notNull().default(false),
+  isBanned: boolean("is_banned").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -13,5 +13,7 @@ export interface User {
   /** Coin balance */
   balance: number;
   totalWinnings: number;
+  isAdmin: boolean;
+  isBanned: boolean;
   createdAt: Date;
 }

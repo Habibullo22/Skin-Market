@@ -32,12 +32,22 @@ import {
   GetStatsOverviewResponse,
   GetRecentDropsResponse,
   GetTopPlayersResponse,
+  RegisterBody,
+  LoginBody,
+  UpgradeItemBody,
+  AdminUpdateUserBody,
+  AdminUpdateCaseBody,
 } from "@workspace/api-zod";
-import { ensureUser, avatarForSeed } from "../lib/session";
+import bcrypt from "bcryptjs";
+import {
+  requireAuth,
+  requireAdmin,
+  setSessionCookie,
+  clearSessionCookie,
+  avatarForSeed,
+} from "../lib/session";
 
 const router: IRouter = Router();
-
-router.use(ensureUser);
 
 function userToDto(u: typeof usersTable.$inferSelect) {
   return {
@@ -46,6 +56,8 @@ function userToDto(u: typeof usersTable.$inferSelect) {
     avatar: u.avatar,
     balance: Number(u.balance),
     totalWinnings: Number(u.totalWinnings),
+    isAdmin: u.isAdmin,
+    isBanned: u.isBanned,
     createdAt: u.createdAt.toISOString(),
   };
 }
@@ -83,6 +95,78 @@ function caseToDto(c: typeof casesTable.$inferSelect, itemCount: number, highest
     tag: c.tag ?? undefined,
   };
 }
+
+// --- AUTH ---
+
+const RANDOM_AVATAR_SEEDS = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
+
+router.post("/auth/register", async (req, res) => {
+  const body = RegisterBody.parse(req.body);
+  const username = body.username.trim();
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+    res.status(400).json({ error: "Username must be 3-20 chars (letters, numbers, underscore)" });
+    return;
+  }
+  const existing = await db.select().from(usersTable).where(eq(usersTable.username, username)).limit(1);
+  if (existing.length > 0) {
+    res.status(400).json({ error: "Username already taken" });
+    return;
+  }
+  const passwordHash = await bcrypt.hash(body.password, 10);
+  // First user with no existing admin becomes admin (also "admin" username always)
+  const existingAdminCount = await db
+    .select({ c: sql<number>`count(*)` })
+    .from(usersTable)
+    .where(eq(usersTable.isAdmin, true));
+  const isFirstUser =
+    Number(existingAdminCount[0]?.c ?? 0) === 0 || username.toLowerCase() === "admin";
+  const [created] = await db
+    .insert(usersTable)
+    .values({
+      username,
+      passwordHash,
+      avatar: avatarForSeed(username),
+      balance: 5000,
+      totalWinnings: 0,
+      isBot: false,
+      isAdmin: isFirstUser,
+    })
+    .returning();
+  setSessionCookie(res, created.id);
+  res.json(GetMeResponse.parse(userToDto(created)));
+});
+
+router.post("/auth/login", async (req, res) => {
+  const body = LoginBody.parse(req.body);
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.username, body.username.trim()))
+    .limit(1);
+  if (!user || !user.passwordHash) {
+    res.status(401).json({ error: "Invalid username or password" });
+    return;
+  }
+  const ok = await bcrypt.compare(body.password, user.passwordHash);
+  if (!ok) {
+    res.status(401).json({ error: "Invalid username or password" });
+    return;
+  }
+  if (user.isBanned) {
+    res.status(403).json({ error: "Account banned" });
+    return;
+  }
+  setSessionCookie(res, user.id);
+  res.json(userToDto(user));
+});
+
+router.post("/auth/logout", (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+// All routes below require authentication
+router.use(requireAuth);
 
 // --- USER ---
 
@@ -211,13 +295,19 @@ async function pickFromCase(
   return { skin: winner, pool: rows.map((r) => r.skin) };
 }
 
-function buildRollSequence(pool: typeof skinsTable.$inferSelect[], winner: typeof skinsTable.$inferSelect, length = 60) {
+function buildRollSequence(
+  pool: typeof skinsTable.$inferSelect[],
+  winner: typeof skinsTable.$inferSelect,
+  length = 80,
+) {
   const seq: typeof skinsTable.$inferSelect[] = [];
-  for (let i = 0; i < length - 1; i++) {
+  for (let i = 0; i < length; i++) {
     seq.push(pool[Math.floor(Math.random() * pool.length)]);
   }
-  seq.push(winner);
-  return seq;
+  // Place winner at a deterministic late position (gives a long spin and consistent client landing)
+  const winnerIndex = length - 8;
+  seq[winnerIndex] = winner;
+  return { seq, winnerIndex };
 }
 
 router.post("/cases/:caseId/open", async (req, res) => {
@@ -242,11 +332,14 @@ router.post("/cases/:caseId/open", async (req, res) => {
       totalWinnings: sql`${usersTable.totalWinnings} + ${winnings}`,
     })
     .where(eq(usersTable.id, req.userId));
-  await db.insert(inventoryTable).values({
-    userId: req.userId,
-    skinId: skin.id,
-    source: "case",
-  });
+  const [invRow] = await db
+    .insert(inventoryTable)
+    .values({
+      userId: req.userId,
+      skinId: skin.id,
+      source: "case",
+    })
+    .returning();
   // Live drops: log rare wins
   if (Number(skin.price) >= 25) {
     await db.insert(recentDropsTable).values({
@@ -257,11 +350,14 @@ router.post("/cases/:caseId/open", async (req, res) => {
     });
   }
 
+  const { seq, winnerIndex } = buildRollSequence(pool, skin);
   res.json(
     OpenCaseResponse.parse({
       skin: skinToDto(skin),
       newBalance,
-      rollSequence: buildRollSequence(pool, skin).map(skinToDto),
+      inventoryItemId: invRow.id,
+      rollSequence: seq.map(skinToDto),
+      winnerIndex,
     }),
   );
 });
@@ -891,3 +987,209 @@ router.get("/stats/top-players", async (_req, res) => {
 });
 
 export default router;
+
+// --- UPGRADE ---
+
+const UPGRADE_HOUSE_EDGE = 0.85; // chance = (input * 0.85) / target
+const UPGRADE_MIN_CHANCE = 0.05;
+const UPGRADE_MAX_CHANCE = 0.85;
+
+function upgradeChance(inputPrice: number, targetPrice: number): number {
+  if (targetPrice <= 0) return 0;
+  const raw = (inputPrice * UPGRADE_HOUSE_EDGE) / targetPrice;
+  return Math.max(0, Math.min(UPGRADE_MAX_CHANCE, raw));
+}
+
+router.get("/upgrade/targets", async (req, res) => {
+  const inputPrice = Number(req.query.inputPrice);
+  if (!Number.isFinite(inputPrice) || inputPrice <= 0) {
+    res.status(400).json({ error: "inputPrice required" });
+    return;
+  }
+  const q = (req.query.q as string | undefined)?.trim();
+  // Show targets where chance is between MIN and MAX (i.e. worth upgrading and possible to win)
+  const minTargetPrice = Math.max(
+    inputPrice * 1.05, // strictly more valuable
+    (inputPrice * UPGRADE_HOUSE_EDGE) / UPGRADE_MAX_CHANCE, // chance ≤ MAX
+  );
+  const maxTargetPrice = (inputPrice * UPGRADE_HOUSE_EDGE) / UPGRADE_MIN_CHANCE; // chance ≥ MIN
+  const wheres: any[] = [
+    gte(skinsTable.price, minTargetPrice),
+    lte(skinsTable.price, maxTargetPrice),
+  ];
+  if (q) {
+    wheres.push(or(ilike(skinsTable.name, `%${q}%`), ilike(skinsTable.weapon, `%${q}%`)));
+  }
+  const rows = await db
+    .select()
+    .from(skinsTable)
+    .where(and(...wheres))
+    .orderBy(asc(skinsTable.price))
+    .limit(60);
+  res.json(rows.map(skinToDto));
+});
+
+router.post("/upgrade", async (req, res) => {
+  const body = UpgradeItemBody.parse(req.body);
+  const [item] = await db
+    .select({ inv: inventoryTable, skin: skinsTable })
+    .from(inventoryTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, inventoryTable.skinId))
+    .where(and(eq(inventoryTable.id, body.inventoryItemId), eq(inventoryTable.userId, req.userId)))
+    .limit(1);
+  if (!item) {
+    res.status(404).json({ error: "Inventory item not found" });
+    return;
+  }
+  // Block items that are listed
+  const activeListing = await db
+    .select()
+    .from(marketListingsTable)
+    .where(
+      and(
+        eq(marketListingsTable.inventoryItemId, body.inventoryItemId),
+        eq(marketListingsTable.status, "active"),
+      ),
+    )
+    .limit(1);
+  if (activeListing.length > 0) {
+    res.status(400).json({ error: "Item is listed on market — cancel listing first" });
+    return;
+  }
+  const [target] = await db.select().from(skinsTable).where(eq(skinsTable.id, body.targetSkinId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: "Target skin not found" });
+    return;
+  }
+  const inputPrice = Number(item.skin.price);
+  const targetPrice = Number(target.price);
+  if (targetPrice <= inputPrice) {
+    res.status(400).json({ error: "Target must be more valuable than the input" });
+    return;
+  }
+  const chance = upgradeChance(inputPrice, targetPrice);
+  if (chance < UPGRADE_MIN_CHANCE) {
+    res.status(400).json({ error: "Target too expensive — odds too low" });
+    return;
+  }
+  const roll = Math.random();
+  const success = roll <= chance;
+
+  // Always remove the input item
+  await db.delete(inventoryTable).where(eq(inventoryTable.id, body.inventoryItemId));
+
+  let wonInventoryItemId: string | undefined;
+  if (success) {
+    const [inv] = await db
+      .insert(inventoryTable)
+      .values({ userId: req.userId, skinId: target.id, source: "case" })
+      .returning();
+    wonInventoryItemId = inv.id;
+    const winnings = Math.max(0, targetPrice - inputPrice);
+    await db
+      .update(usersTable)
+      .set({ totalWinnings: sql`${usersTable.totalWinnings} + ${winnings}` })
+      .where(eq(usersTable.id, req.userId));
+    if (targetPrice >= 25) {
+      const [u] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId)).limit(1);
+      if (u) {
+        await db.insert(recentDropsTable).values({
+          userId: u.id,
+          username: u.username,
+          avatar: u.avatar,
+          skinId: target.id,
+        });
+      }
+    }
+  }
+
+  res.json({
+    success,
+    roll,
+    chance,
+    target: skinToDto(target),
+    wonInventoryItemId,
+  });
+});
+
+// --- ADMIN ---
+
+router.use("/admin", requireAdmin);
+
+router.get("/admin/stats", async (_req, res) => {
+  const [users, realUsers, casesOpened, battlesPlayed, coins, invValue] = await Promise.all([
+    db.select({ c: sql<number>`count(*)` }).from(usersTable),
+    db.select({ c: sql<number>`count(*)` }).from(usersTable).where(eq(usersTable.isBot, false)),
+    db.select({ c: sql<number>`count(*)` }).from(inventoryTable).where(eq(inventoryTable.source, "case")),
+    db.select({ c: sql<number>`count(*)` }).from(battlesTable),
+    db.select({ s: sql<number>`coalesce(sum(${usersTable.balance}),0)` }).from(usersTable).where(eq(usersTable.isBot, false)),
+    db
+      .select({ s: sql<number>`coalesce(sum(${skinsTable.price}),0)` })
+      .from(inventoryTable)
+      .innerJoin(skinsTable, eq(skinsTable.id, inventoryTable.skinId)),
+  ]);
+  res.json({
+    totalUsers: Number(users[0]?.c ?? 0),
+    totalRealUsers: Number(realUsers[0]?.c ?? 0),
+    totalCasesOpened: Number(casesOpened[0]?.c ?? 0),
+    totalBattlesPlayed: Number(battlesPlayed[0]?.c ?? 0),
+    totalCoinsCirculating: Number(coins[0]?.s ?? 0),
+    totalInventoryValue: Number(invValue[0]?.s ?? 0),
+  });
+});
+
+router.get("/admin/users", async (req, res) => {
+  const q = (req.query.q as string | undefined)?.trim();
+  const wheres: any[] = [eq(usersTable.isBot, false)];
+  if (q) wheres.push(ilike(usersTable.username, `%${q}%`));
+  const rows = await db
+    .select()
+    .from(usersTable)
+    .where(and(...wheres))
+    .orderBy(desc(usersTable.createdAt))
+    .limit(200);
+  res.json(rows.map(userToDto));
+});
+
+router.patch("/admin/users/:id", async (req, res) => {
+  const body = AdminUpdateUserBody.parse(req.body);
+  const updates: Record<string, unknown> = {};
+  if (typeof body.balance === "number") updates.balance = body.balance;
+  if (typeof body.isAdmin === "boolean") updates.isAdmin = body.isAdmin;
+  if (typeof body.isBanned === "boolean") updates.isBanned = body.isBanned;
+  if (Object.keys(updates).length === 0) {
+    res.status(400).json({ error: "No fields to update" });
+    return;
+  }
+  const [u] = await db
+    .update(usersTable)
+    .set(updates)
+    .where(eq(usersTable.id, req.params.id))
+    .returning();
+  if (!u) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  res.json(userToDto(u));
+});
+
+router.patch("/admin/cases/:id", async (req, res) => {
+  const body = AdminUpdateCaseBody.parse(req.body);
+  const updates: Record<string, unknown> = {};
+  if (typeof body.price === "number") updates.price = body.price;
+  if (body.tag !== undefined) updates.tag = body.tag;
+  if (Object.keys(updates).length === 0) {
+    res.status(400).json({ error: "No fields to update" });
+    return;
+  }
+  const [c] = await db
+    .update(casesTable)
+    .set(updates)
+    .where(eq(casesTable.id, req.params.id))
+    .returning();
+  if (!c) {
+    res.status(404).json({ error: "Case not found" });
+    return;
+  }
+  res.json(await caseSummary(c));
+});

@@ -15,7 +15,7 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
- * @summary Get current demo user (auto-created)
+ * @summary Get current logged-in user
  */
 export const GetMeResponse = zod.object({
   id: zod.string(),
@@ -23,7 +23,67 @@ export const GetMeResponse = zod.object({
   avatar: zod.string(),
   balance: zod.number().describe("Coin balance"),
   totalWinnings: zod.number(),
+  isAdmin: zod.boolean(),
+  isBanned: zod.boolean(),
   createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Create new account and log in
+ */
+export const registerBodyUsernameMin = 3;
+export const registerBodyUsernameMax = 20;
+
+export const registerBodyPasswordMin = 6;
+
+export const RegisterBody = zod.object({
+  username: zod
+    .string()
+    .min(registerBodyUsernameMin)
+    .max(registerBodyUsernameMax),
+  password: zod.string().min(registerBodyPasswordMin),
+});
+
+export const RegisterResponse = zod.object({
+  id: zod.string(),
+  username: zod.string(),
+  avatar: zod.string(),
+  balance: zod.number().describe("Coin balance"),
+  totalWinnings: zod.number(),
+  isAdmin: zod.boolean(),
+  isBanned: zod.boolean(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Log in with username and password
+ */
+export const loginBodyUsernameMin = 3;
+export const loginBodyUsernameMax = 20;
+
+export const loginBodyPasswordMin = 6;
+
+export const LoginBody = zod.object({
+  username: zod.string().min(loginBodyUsernameMin).max(loginBodyUsernameMax),
+  password: zod.string().min(loginBodyPasswordMin),
+});
+
+export const LoginResponse = zod.object({
+  id: zod.string(),
+  username: zod.string(),
+  avatar: zod.string(),
+  balance: zod.number().describe("Coin balance"),
+  totalWinnings: zod.number(),
+  isAdmin: zod.boolean(),
+  isBanned: zod.boolean(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary End the current session
+ */
+export const LogoutResponse = zod.object({
+  ok: zod.boolean(),
 });
 
 /**
@@ -40,6 +100,8 @@ export const DepositResponse = zod.object({
   avatar: zod.string(),
   balance: zod.number().describe("Coin balance"),
   totalWinnings: zod.number(),
+  isAdmin: zod.boolean(),
+  isBanned: zod.boolean(),
   createdAt: zod.coerce.date(),
 });
 
@@ -173,6 +235,7 @@ export const OpenCaseResponse = zod.object({
     statTrak: zod.boolean().optional(),
   }),
   newBalance: zod.number(),
+  inventoryItemId: zod.string(),
   rollSequence: zod
     .array(
       zod.object({
@@ -197,8 +260,12 @@ export const OpenCaseResponse = zod.object({
       }),
     )
     .describe(
-      "Sequence of skins for the spinning animation; last item is the actual win",
+      "Sequence of skins for the spinning animation; the item at index `winnerIndex` is the actual win",
     ),
+  winnerIndex: zod
+    .number()
+    .optional()
+    .describe("Index in rollSequence where the winning skin sits"),
 });
 
 /**
@@ -225,6 +292,8 @@ export const ListBattlesResponseItem = zod.object({
           avatar: zod.string(),
           balance: zod.number().describe("Coin balance"),
           totalWinnings: zod.number(),
+          isAdmin: zod.boolean(),
+          isBanned: zod.boolean(),
           createdAt: zod.coerce.date(),
         })
         .optional(),
@@ -300,6 +369,8 @@ export const CreateBattleResponse = zod.object({
           avatar: zod.string(),
           balance: zod.number().describe("Coin balance"),
           totalWinnings: zod.number(),
+          isAdmin: zod.boolean(),
+          isBanned: zod.boolean(),
           createdAt: zod.coerce.date(),
         })
         .optional(),
@@ -372,6 +443,8 @@ export const GetBattleResponse = zod
             avatar: zod.string(),
             balance: zod.number().describe("Coin balance"),
             totalWinnings: zod.number(),
+            isAdmin: zod.boolean(),
+            isBanned: zod.boolean(),
             createdAt: zod.coerce.date(),
           })
           .optional(),
@@ -487,6 +560,8 @@ export const JoinBattleResponse = zod
             avatar: zod.string(),
             balance: zod.number().describe("Coin balance"),
             totalWinnings: zod.number(),
+            isAdmin: zod.boolean(),
+            isBanned: zod.boolean(),
             createdAt: zod.coerce.date(),
           })
           .optional(),
@@ -681,6 +756,8 @@ export const BuyListingResponse = zod.object({
   avatar: zod.string(),
   balance: zod.number().describe("Coin balance"),
   totalWinnings: zod.number(),
+  isAdmin: zod.boolean(),
+  isBanned: zod.boolean(),
   createdAt: zod.coerce.date(),
 });
 
@@ -729,6 +806,8 @@ export const QuickSellItemResponse = zod.object({
   avatar: zod.string(),
   balance: zod.number().describe("Coin balance"),
   totalWinnings: zod.number(),
+  isAdmin: zod.boolean(),
+  isBanned: zod.boolean(),
   createdAt: zod.coerce.date(),
 });
 
@@ -792,3 +871,147 @@ export const GetTopPlayersResponseItem = zod.object({
   }),
 });
 export const GetTopPlayersResponse = zod.array(GetTopPlayersResponseItem);
+
+/**
+ * @summary Risk an inventory item to try to upgrade to a target skin
+ */
+export const UpgradeItemBody = zod.object({
+  inventoryItemId: zod.string(),
+  targetSkinId: zod.string(),
+});
+
+export const UpgradeItemResponse = zod.object({
+  success: zod.boolean(),
+  roll: zod.number().describe("Random roll 0-1"),
+  chance: zod.number().describe("Win probability 0-1"),
+  target: zod.object({
+    id: zod.string(),
+    name: zod.string(),
+    weapon: zod.string(),
+    rarity: zod.enum([
+      "consumer",
+      "industrial",
+      "milspec",
+      "restricted",
+      "classified",
+      "covert",
+      "contraband",
+      "gold",
+    ]),
+    wear: zod.enum(["FN", "MW", "FT", "WW", "BS"]),
+    image: zod.string().describe("Image URL"),
+    price: zod.number(),
+    collection: zod.string(),
+    statTrak: zod.boolean().optional(),
+  }),
+  wonInventoryItemId: zod.string().optional(),
+});
+
+/**
+ * @summary Suggested target skins for a given input price
+ */
+export const ListUpgradeTargetsQueryParams = zod.object({
+  inputPrice: zod.coerce.number(),
+  q: zod.coerce.string().optional(),
+});
+
+export const ListUpgradeTargetsResponseItem = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  weapon: zod.string(),
+  rarity: zod.enum([
+    "consumer",
+    "industrial",
+    "milspec",
+    "restricted",
+    "classified",
+    "covert",
+    "contraband",
+    "gold",
+  ]),
+  wear: zod.enum(["FN", "MW", "FT", "WW", "BS"]),
+  image: zod.string().describe("Image URL"),
+  price: zod.number(),
+  collection: zod.string(),
+  statTrak: zod.boolean().optional(),
+});
+export const ListUpgradeTargetsResponse = zod.array(
+  ListUpgradeTargetsResponseItem,
+);
+
+/**
+ * @summary Site-wide stats for admins
+ */
+export const AdminGetStatsResponse = zod.object({
+  totalUsers: zod.number(),
+  totalRealUsers: zod.number(),
+  totalCasesOpened: zod.number(),
+  totalBattlesPlayed: zod.number(),
+  totalCoinsCirculating: zod.number(),
+  totalInventoryValue: zod.number(),
+});
+
+/**
+ * @summary List all real (non-bot) users
+ */
+export const AdminListUsersQueryParams = zod.object({
+  q: zod.coerce.string().optional(),
+});
+
+export const AdminListUsersResponseItem = zod.object({
+  id: zod.string(),
+  username: zod.string(),
+  avatar: zod.string(),
+  balance: zod.number().describe("Coin balance"),
+  totalWinnings: zod.number(),
+  isAdmin: zod.boolean(),
+  isBanned: zod.boolean(),
+  createdAt: zod.coerce.date(),
+});
+export const AdminListUsersResponse = zod.array(AdminListUsersResponseItem);
+
+/**
+ * @summary Update balance, admin or banned flags on a user
+ */
+export const AdminUpdateUserParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const AdminUpdateUserBody = zod.object({
+  balance: zod.number().optional(),
+  isAdmin: zod.boolean().optional(),
+  isBanned: zod.boolean().optional(),
+});
+
+export const AdminUpdateUserResponse = zod.object({
+  id: zod.string(),
+  username: zod.string(),
+  avatar: zod.string(),
+  balance: zod.number().describe("Coin balance"),
+  totalWinnings: zod.number(),
+  isAdmin: zod.boolean(),
+  isBanned: zod.boolean(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Update a case (price, tag)
+ */
+export const AdminUpdateCaseParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const AdminUpdateCaseBody = zod.object({
+  price: zod.number().optional(),
+  tag: zod.string().nullish(),
+});
+
+export const AdminUpdateCaseResponse = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  image: zod.string(),
+  price: zod.number(),
+  itemCount: zod.number(),
+  highestValue: zod.number(),
+  tag: zod.string().optional().describe("e.g. NEW, HOT, FREE"),
+});

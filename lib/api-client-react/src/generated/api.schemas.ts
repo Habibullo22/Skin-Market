@@ -20,7 +20,19 @@ export interface User {
   /** Coin balance */
   balance: number;
   totalWinnings: number;
+  isAdmin: boolean;
+  isBanned: boolean;
   createdAt: string;
+}
+
+export interface AuthInput {
+  /**
+   * @minLength 3
+   * @maxLength 20
+   */
+  username: string;
+  /** @minLength 6 */
+  password: string;
 }
 
 export interface DepositInput {
@@ -93,8 +105,11 @@ export type CaseDetail = Case & {
 export interface CaseOpenResult {
   skin: Skin;
   newBalance: number;
-  /** Sequence of skins for the spinning animation; last item is the actual win */
+  inventoryItemId: string;
+  /** Sequence of skins for the spinning animation; the item at index `winnerIndex` is the actual win */
   rollSequence: Skin[];
+  /** Index in rollSequence where the winning skin sits */
+  winnerIndex?: number;
 }
 
 export interface BattlePlayer {
@@ -257,6 +272,41 @@ export interface TopPlayer {
   biggestSkin: TopPlayerBiggestSkin;
 }
 
+export interface UpgradeInput {
+  inventoryItemId: string;
+  targetSkinId: string;
+}
+
+export interface UpgradeResult {
+  success: boolean;
+  /** Random roll 0-1 */
+  roll: number;
+  /** Win probability 0-1 */
+  chance: number;
+  target: Skin;
+  wonInventoryItemId?: string;
+}
+
+export interface AdminStats {
+  totalUsers: number;
+  totalRealUsers: number;
+  totalCasesOpened: number;
+  totalBattlesPlayed: number;
+  totalCoinsCirculating: number;
+  totalInventoryValue: number;
+}
+
+export interface AdminUpdateUserInput {
+  balance?: number;
+  isAdmin?: boolean;
+  isBanned?: boolean;
+}
+
+export interface AdminUpdateCaseInput {
+  price?: number;
+  tag?: string | null;
+}
+
 export type ListSkinsParams = {
   q?: string;
   rarity?: string;
@@ -296,3 +346,12 @@ export const ListMarketSort = {
   price_desc: "price_desc",
   newest: "newest",
 } as const;
+
+export type ListUpgradeTargetsParams = {
+  inputPrice: number;
+  q?: string;
+};
+
+export type AdminListUsersParams = {
+  q?: string;
+};

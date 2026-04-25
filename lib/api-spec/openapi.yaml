@@ -10,12 +10,15 @@ servers:
 tags:
   - name: health
   - name: user
+  - name: auth
   - name: skins
   - name: cases
   - name: battles
   - name: market
   - name: inventory
   - name: stats
+  - name: upgrade
+  - name: admin
 
 paths:
   /healthz:
@@ -35,7 +38,7 @@ paths:
     get:
       operationId: getMe
       tags: [user]
-      summary: Get current demo user (auto-created)
+      summary: Get current logged-in user
       responses:
         "200":
           description: Current user
@@ -43,6 +46,59 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "401":
+          description: Not authenticated
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Create new account and log in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthInput"
+      responses:
+        "200":
+          description: Account created and session started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Log in with username and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthInput"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: End the current session
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleOk"
 
   /me/deposit:
     post:
@@ -389,6 +445,128 @@ paths:
                 items:
                   $ref: "#/components/schemas/TopPlayer"
 
+  /upgrade:
+    post:
+      operationId: upgradeItem
+      tags: [upgrade]
+      summary: Risk an inventory item to try to upgrade to a target skin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpgradeInput"
+      responses:
+        "200":
+          description: Result of the upgrade attempt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpgradeResult"
+
+  /upgrade/targets:
+    get:
+      operationId: listUpgradeTargets
+      tags: [upgrade]
+      summary: Suggested target skins for a given input price
+      parameters:
+        - in: query
+          name: inputPrice
+          required: true
+          schema: { type: number }
+        - in: query
+          name: q
+          schema: { type: string }
+      responses:
+        "200":
+          description: Skins
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Skin"
+
+  /admin/stats:
+    get:
+      operationId: adminGetStats
+      tags: [admin]
+      summary: Site-wide stats for admins
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStats"
+
+  /admin/users:
+    get:
+      operationId: adminListUsers
+      tags: [admin]
+      summary: List all real (non-bot) users
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+      responses:
+        "200":
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+
+  /admin/users/{id}:
+    patch:
+      operationId: adminUpdateUser
+      tags: [admin]
+      summary: Update balance, admin or banned flags on a user
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateUserInput"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /admin/cases/{id}:
+    patch:
+      operationId: adminUpdateCase
+      tags: [admin]
+      summary: Update a case (price, tag)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateCaseInput"
+      responses:
+        "200":
+          description: Updated case
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Case"
+
 components:
   schemas:
     HealthStatus:
@@ -405,14 +583,23 @@ components:
 
     User:
       type: object
-      required: [id, username, avatar, balance, totalWinnings, createdAt]
+      required: [id, username, avatar, balance, totalWinnings, isAdmin, isBanned, createdAt]
       properties:
         id: { type: string }
         username: { type: string }
         avatar: { type: string }
         balance: { type: number, description: "Coin balance" }
         totalWinnings: { type: number }
+        isAdmin: { type: boolean }
+        isBanned: { type: boolean }
         createdAt: { type: string, format: date-time }
+
+    AuthInput:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 20 }
+        password: { type: string, minLength: 6 }
 
     DepositInput:
       type: object
@@ -481,16 +668,18 @@ components:
 
     CaseOpenResult:
       type: object
-      required: [skin, newBalance, rollSequence]
+      required: [skin, newBalance, rollSequence, inventoryItemId]
       properties:
         skin:
           $ref: "#/components/schemas/Skin"
         newBalance: { type: number }
+        inventoryItemId: { type: string }
         rollSequence:
           type: array
-          description: "Sequence of skins for the spinning animation; last item is the actual win"
+          description: "Sequence of skins for the spinning animation; the item at index `winnerIndex` is the actual win"
           items:
             $ref: "#/components/schemas/Skin"
+        winnerIndex: { type: integer, description: "Index in rollSequence where the winning skin sits" }
 
     BattlePlayer:
       type: object
@@ -662,3 +851,45 @@ components:
             name: { type: string }
             image: { type: string }
             price: { type: number }
+
+    UpgradeInput:
+      type: object
+      required: [inventoryItemId, targetSkinId]
+      properties:
+        inventoryItemId: { type: string }
+        targetSkinId: { type: string }
+
+    UpgradeResult:
+      type: object
+      required: [success, roll, chance, target]
+      properties:
+        success: { type: boolean }
+        roll: { type: number, description: "Random roll 0-1" }
+        chance: { type: number, description: "Win probability 0-1" }
+        target:
+          $ref: "#/components/schemas/Skin"
+        wonInventoryItemId: { type: string }
+
+    AdminStats:
+      type: object
+      required: [totalUsers, totalRealUsers, totalCasesOpened, totalBattlesPlayed, totalCoinsCirculating, totalInventoryValue]
+      properties:
+        totalUsers: { type: integer }
+        totalRealUsers: { type: integer }
+        totalCasesOpened: { type: integer }
+        totalBattlesPlayed: { type: integer }
+        totalCoinsCirculating: { type: number }
+        totalInventoryValue: { type: number }
+
+    AdminUpdateUserInput:
+      type: object
+      properties:
+        balance: { type: number }
+        isAdmin: { type: boolean }
+        isBanned: { type: boolean }
+
+    AdminUpdateCaseInput:
+      type: object
+      properties:
+        price: { type: number }
+        tag: { type: string, nullable: true }

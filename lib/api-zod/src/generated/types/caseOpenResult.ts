@@ -10,6 +10,9 @@ import type { Skin } from "./skin";
 export interface CaseOpenResult {
   skin: Skin;
   newBalance: number;
-  /** Sequence of skins for the spinning animation; last item is the actual win */
+  inventoryItemId: string;
+  /** Sequence of skins for the spinning animation; the item at index `winnerIndex` is the actual win */
   rollSequence: Skin[];
+  /** Index in rollSequence where the winning skin sits */
+  winnerIndex?: number;
 }
