@@ -14,10 +14,12 @@ A CSGORoll-style CS2 skins gambling site clone with case opening, case battles, 
   (`lib/api-zod`).
 - **Auth** — anonymous cookie-based sessions; every visitor automatically gets a
   user with 5,000 starting coins.
-- **Seed data** — 250+ real CS2 skins (with real Steam community CDN images via
-  ByMykel/CSGO-API) expanded across 5 wear levels + StatTrak variants → 1,400+
-  skins, 16 cases including a free Starter Pack, 15 bot users, and a populated
-  live-drops feed. Re-seeded automatically on first boot when the DB is empty.
+- **Seed data** — 700+ real CS2 skin definitions (with real Steam community CDN
+  images via ByMykel/CSGO-API) expanded across 5 wear levels + StatTrak variants
+  → 4,600+ unique skin records, 32 cases (including a free Starter Pack), 15 bot
+  users, and a populated live-drops feed. Re-seeded automatically on first boot
+  when the DB is empty. To force a re-seed, `TRUNCATE case_items, cases, skins
+  RESTART IDENTITY CASCADE` and restart the api-server workflow.
 
 ## Routes
 
