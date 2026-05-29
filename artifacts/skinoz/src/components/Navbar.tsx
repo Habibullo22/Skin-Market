@@ -15,6 +15,7 @@ import {
   Zap,
   Shield,
   LogOut,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import {
@@ -96,6 +97,9 @@ export function Navbar() {
           </Link>
           <Link href="/skins" className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors">
             <Package className="w-4 h-4" /> Skins
+          </Link>
+          <Link href="/novelties" className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors">
+            <Sparkles className="w-4 h-4" /> Novelties
           </Link>
         </div>
 

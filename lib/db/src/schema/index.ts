@@ -123,6 +123,27 @@ export const recentDropsTable = pgTable("recent_drops", {
   droppedAt: timestamp("dropped_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const noveltiesTable = pgTable("novelties", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  image: text("image").notNull(),
+  price: doublePrecision("price").notNull(),
+  rarity: text("rarity").notNull(),
+  collection: text("collection").notNull(),
+});
+
+export const noveltyInventoryTable = pgTable("novelty_inventory", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => usersTable.id, { onDelete: "cascade" }),
+  noveltyId: text("novelty_id")
+    .notNull()
+    .references(() => noveltiesTable.id),
+  acquiredAt: timestamp("acquired_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type User = typeof usersTable.$inferSelect;
 export type Skin = typeof skinsTable.$inferSelect;
 export type Case = typeof casesTable.$inferSelect;
@@ -133,3 +154,5 @@ export type BattleRow = typeof battlesTable.$inferSelect;
 export type BattlePlayerRow = typeof battlePlayersTable.$inferSelect;
 export type BattleRoundRow = typeof battleRoundsTable.$inferSelect;
 export type RecentDropRow = typeof recentDropsTable.$inferSelect;
+export type Novelty = typeof noveltiesTable.$inferSelect;
+export type NoveltyInventoryItem = typeof noveltyInventoryTable.$inferSelect;

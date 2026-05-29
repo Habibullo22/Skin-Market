@@ -24,6 +24,7 @@ import type {
   AuthInput,
   Battle,
   BattleDetail,
+  BuyNoveltyResult,
   Case,
   CaseDetail,
   CaseOpenResult,
@@ -35,10 +36,13 @@ import type {
   JoinBattleInput,
   ListBattlesParams,
   ListMarketParams,
+  ListNoveltiesParams,
   ListSkinsParams,
   ListUpgradeTargetsParams,
   MarketList,
   MarketListing,
+  Novelty,
+  NoveltyInventoryItem,
   RecentDrop,
   SimpleOk,
   Skin,
@@ -426,95 +430,184 @@ export type LogoutMutationResult = NonNullable<
 export type LogoutMutationError = ErrorType<unknown>;
 
 /**
-import express from "express";
-import Stripe from "stripe";
+ * @summary End the current session
+ */
+export const useLogout = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof logout>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof logout>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getLogoutMutationOptions(options));
+};
 
-const app = express();
-app.use(express.json());
+/**
+ * @summary Add coins to balance
+ */
+export const getDepositUrl = () => {
+  return `/api/me/deposit`;
+};
 
-const stripe = new Stripe("YOUR_STRIPE_SECRET_KEY");
-
-const users = {}; // demo DB
-
-// 💳 payment yaratish
-app.post("/create-payment", async (req, res) => {
-  const { amount, userId } = req.body;
-
-  const session = await stripe.checkout.sessions.create({
-    payment_method_types: ["card"],
-    mode: "payment",
-    line_items: [
-      {
-        price_data: {
-          currency: "usd",
-          product_data: {
-            name: "Deposit Balance",
-          },
-          unit_amount: amount * 100,
-        },
-        quantity: 1,
-      },
-    ],
-    metadata: {
-      userId,
-      amount,
-    },
-    success_url: "http://localhost:5173/success",
-    cancel_url: "http://localhost:5173/cancel",
+export const deposit = async (
+  depositInput: DepositInput,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getDepositUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(depositInput),
   });
+};
 
-  res.json({ url: session.url });
-});
+export const getDepositMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deposit>>,
+    TError,
+    { data: BodyType<DepositInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deposit>>,
+  TError,
+  { data: BodyType<DepositInput> },
+  TContext
+> => {
+  const mutationKey = ["deposit"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
-// 💰 webhook (balance qo‘shish)
-app.post("/webhook", (req, res) => {
-  const event = req.body;
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deposit>>,
+    { data: BodyType<DepositInput> }
+  > = (props) => {
+    const { data } = props ?? {};
 
-  if (event.type === "checkout.session.completed") {
-    const session = event.data.object;
-
-    const userId = session.metadata.userId;
-    const amount = Number(session.metadata.amount);
-
-    if (!users[userId]) users[userId] = { balance: 0 };
-
-    users[userId].balance += amount;
-
-    console.log("💰 New balance:", users[userId].balance);
-  }
-
-  res.sendStatus(200);
-});
-
-app.listen(3001, () => console.log("Server running on 3001"));
-import { useState } from "react";
-
-export default function PayButton() {
-  const [loading, setLoading] = useState(false);
-
-  const pay = async () => {
-    setLoading(true);
-
-    const res = await fetch("http://localhost:3001/create-payment", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        amount: 10,
-        userId: "user123",
-      }),
-    });
-
-    const data = await res.json();
-
-    window.location.href = data.url;
+    return deposit(data, requestOptions);
   };
 
-  return (
-    <button onClick={pay} disabled={loading}>
-      💳 Deposit with Visa
-    </button>
-  );
-}
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DepositMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deposit>>
+>;
+export type DepositMutationBody = BodyType<DepositInput>;
+export type DepositMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Add coins to balance
+ */
+export const useDeposit = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deposit>>,
+    TError,
+    { data: BodyType<DepositInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deposit>>,
+  TError,
+  { data: BodyType<DepositInput> },
+  TContext
+> => {
+  return useMutation(getDepositMutationOptions(options));
+};
+
+/**
+ * @summary List skins (search/filter/paginate)
+ */
+export const getListSkinsUrl = (params?: ListSkinsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/skins?${stringifiedParams}`
+    : `/api/skins`;
+};
+
+export const listSkins = async (
+  params?: ListSkinsParams,
+  options?: RequestInit,
+): Promise<SkinList> => {
+  return customFetch<SkinList>(getListSkinsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListSkinsQueryKey = (params?: ListSkinsParams) => {
+  return [`/api/skins`, ...(params ? [params] : [])] as const;
+};
+
+export const getListSkinsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSkins>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListSkinsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listSkins>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListSkinsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listSkins>>> = ({
+    signal,
+  }) => listSkins(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSkins>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListSkinsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSkins>>
+>;
+export type ListSkinsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List skins (search/filter/paginate)
+ */
 
 export function useListSkins<
   TData = Awaited<ReturnType<typeof listSkins>>,
@@ -2374,3 +2467,256 @@ export const useAdminUpdateCase = <
 > => {
   return useMutation(getAdminUpdateCaseMutationOptions(options));
 };
+
+/**
+ * @summary List novelty items
+ */
+export const getListNoveltiesUrl = (params?: ListNoveltiesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/novelties?${stringifiedParams}`
+    : `/api/novelties`;
+};
+
+export const listNovelties = async (
+  params?: ListNoveltiesParams,
+  options?: RequestInit,
+): Promise<Novelty[]> => {
+  return customFetch<Novelty[]>(getListNoveltiesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListNoveltiesQueryKey = (params?: ListNoveltiesParams) => {
+  return [`/api/novelties`, ...(params ? [params] : [])] as const;
+};
+
+export const getListNoveltiesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listNovelties>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListNoveltiesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listNovelties>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListNoveltiesQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listNovelties>>> = ({
+    signal,
+  }) => listNovelties(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listNovelties>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListNoveltiesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listNovelties>>
+>;
+export type ListNoveltiesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List novelty items
+ */
+
+export function useListNovelties<
+  TData = Awaited<ReturnType<typeof listNovelties>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListNoveltiesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listNovelties>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListNoveltiesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Purchase a novelty item
+ */
+export const getBuyNoveltyUrl = (noveltyId: string) => {
+  return `/api/novelties/${noveltyId}/buy`;
+};
+
+export const buyNovelty = async (
+  noveltyId: string,
+  options?: RequestInit,
+): Promise<BuyNoveltyResult> => {
+  return customFetch<BuyNoveltyResult>(getBuyNoveltyUrl(noveltyId), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getBuyNoveltyMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof buyNovelty>>,
+    TError,
+    { noveltyId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof buyNovelty>>,
+  TError,
+  { noveltyId: string },
+  TContext
+> => {
+  const mutationKey = ["buyNovelty"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof buyNovelty>>,
+    { noveltyId: string }
+  > = (props) => {
+    const { noveltyId } = props ?? {};
+
+    return buyNovelty(noveltyId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BuyNoveltyMutationResult = NonNullable<
+  Awaited<ReturnType<typeof buyNovelty>>
+>;
+
+export type BuyNoveltyMutationError = ErrorType<void>;
+
+/**
+ * @summary Purchase a novelty item
+ */
+export const useBuyNovelty = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof buyNovelty>>,
+    TError,
+    { noveltyId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof buyNovelty>>,
+  TError,
+  { noveltyId: string },
+  TContext
+> => {
+  return useMutation(getBuyNoveltyMutationOptions(options));
+};
+
+/**
+ * @summary Get user's purchased novelties
+ */
+export const getListNoveltyInventoryUrl = () => {
+  return `/api/novelty-inventory`;
+};
+
+export const listNoveltyInventory = async (
+  options?: RequestInit,
+): Promise<NoveltyInventoryItem[]> => {
+  return customFetch<NoveltyInventoryItem[]>(getListNoveltyInventoryUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListNoveltyInventoryQueryKey = () => {
+  return [`/api/novelty-inventory`] as const;
+};
+
+export const getListNoveltyInventoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof listNoveltyInventory>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listNoveltyInventory>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListNoveltyInventoryQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listNoveltyInventory>>
+  > = ({ signal }) => listNoveltyInventory({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listNoveltyInventory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListNoveltyInventoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listNoveltyInventory>>
+>;
+export type ListNoveltyInventoryQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get user's purchased novelties
+ */
+
+export function useListNoveltyInventory<
+  TData = Awaited<ReturnType<typeof listNoveltyInventory>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listNoveltyInventory>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListNoveltyInventoryQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}

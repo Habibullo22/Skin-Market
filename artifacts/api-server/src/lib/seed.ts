@@ -5,9 +5,10 @@ import {
   caseItemsTable,
   usersTable,
   recentDropsTable,
+  noveltiesTable,
 } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import { buildSkinSeeds, CASE_DEFS, BOT_NAMES, type SkinSeed } from "./seed-data";
+import { buildSkinSeeds, CASE_DEFS, BOT_NAMES, NOVELTY_DEFS, type SkinSeed } from "./seed-data";
 import { logger } from "./logger";
 
 function avatarFor(seed: string) {
@@ -123,5 +124,12 @@ export async function seedIfEmpty() {
     });
   }
   await db.insert(recentDropsTable).values(drops);
+
+  // Novelties
+  if (NOVELTY_DEFS.length > 0) {
+    await db.insert(noveltiesTable).values(NOVELTY_DEFS);
+    logger.info({ count: NOVELTY_DEFS.length }, "Inserted novelties");
+  }
+
   logger.info("Seed complete");
 }

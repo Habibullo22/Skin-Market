@@ -12,6 +12,8 @@ import {
   battlePlayersTable,
   battleRoundsTable,
   recentDropsTable,
+  noveltiesTable,
+  noveltyInventoryTable,
   type Skin,
   type Case,
 } from "@workspace/db";
@@ -37,6 +39,8 @@ import {
   UpgradeItemBody,
   AdminUpdateUserBody,
   AdminUpdateCaseBody,
+  ListNoveltiesQueryParams,
+  BuyNoveltyParams,
 } from "@workspace/api-zod";
 import bcrypt from "bcryptjs";
 import {
@@ -1192,4 +1196,68 @@ router.patch("/admin/cases/:id", async (req, res) => {
     return;
   }
   res.json(await caseSummary(c));
+});
+
+// ── Novelties ────────────────────────────────────────────────────────────────
+
+router.get("/novelties", async (req, res) => {
+  const { category } = ListNoveltiesQueryParams.parse(req.query);
+  const rows = await db
+    .select()
+    .from(noveltiesTable)
+    .where(category ? eq(noveltiesTable.category, category) : undefined)
+    .orderBy(asc(noveltiesTable.price));
+  res.json(rows);
+});
+
+router.post("/novelties/:noveltyId/buy", async (req, res) => {
+  const { noveltyId } = BuyNoveltyParams.parse(req.params);
+  const userId = req.userId!;
+
+  const [novelty] = await db
+    .select()
+    .from(noveltiesTable)
+    .where(eq(noveltiesTable.id, noveltyId));
+  if (!novelty) {
+    res.status(404).json({ error: "Novelty not found" });
+    return;
+  }
+
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, userId));
+  if (!user || user.balance < novelty.price) {
+    res.status(402).json({ error: "Insufficient balance" });
+    return;
+  }
+
+  const [newBalance] = await db
+    .update(usersTable)
+    .set({ balance: user.balance - novelty.price })
+    .where(eq(usersTable.id, userId))
+    .returning({ balance: usersTable.balance });
+
+  const [inv] = await db
+    .insert(noveltyInventoryTable)
+    .values({ userId, noveltyId: novelty.id })
+    .returning();
+
+  res.json({ inventoryItemId: inv.id, balance: newBalance.balance });
+});
+
+router.get("/novelty-inventory", async (req, res) => {
+  const userId = req.userId!;
+  const rows = await db
+    .select({
+      id: noveltyInventoryTable.id,
+      noveltyId: noveltyInventoryTable.noveltyId,
+      acquiredAt: noveltyInventoryTable.acquiredAt,
+      novelty: noveltiesTable,
+    })
+    .from(noveltyInventoryTable)
+    .innerJoin(noveltiesTable, eq(noveltyInventoryTable.noveltyId, noveltiesTable.id))
+    .where(eq(noveltyInventoryTable.userId, userId))
+    .orderBy(desc(noveltyInventoryTable.acquiredAt));
+  res.json(rows);
 });

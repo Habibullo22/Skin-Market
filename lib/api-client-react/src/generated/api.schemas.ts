@@ -307,6 +307,28 @@ export interface AdminUpdateCaseInput {
   tag?: string | null;
 }
 
+export interface Novelty {
+  id: string;
+  name: string;
+  category: string;
+  image: string;
+  price: number;
+  rarity: string;
+  collection: string;
+}
+
+export interface NoveltyInventoryItem {
+  id: string;
+  noveltyId: string;
+  novelty: Novelty;
+  acquiredAt: string;
+}
+
+export interface BuyNoveltyResult {
+  inventoryItemId: string;
+  balance: number;
+}
+
 export type ListSkinsParams = {
   q?: string;
   rarity?: string;
@@ -354,4 +376,8 @@ export type ListUpgradeTargetsParams = {
 
 export type AdminListUsersParams = {
   q?: string;
+};
+
+export type ListNoveltiesParams = {
+  category?: string;
 };

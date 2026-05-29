@@ -18,6 +18,7 @@ import Profile from "@/pages/profile";
 import Login from "@/pages/login";
 import Upgrade from "@/pages/upgrade";
 import Admin from "@/pages/admin";
+import Novelties from "@/pages/novelties";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -68,6 +69,7 @@ function Router() {
         <Route path="/upgrade" component={Upgrade} />
         <Route path="/skins" component={Skins} />
         <Route path="/profile" component={Profile} />
+        <Route path="/novelties" component={Novelties} />
         <Route path="/admin" component={Admin} />
         <Route component={NotFound} />
       </Switch>

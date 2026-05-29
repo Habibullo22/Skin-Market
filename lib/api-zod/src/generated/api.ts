@@ -1015,3 +1015,54 @@ export const AdminUpdateCaseResponse = zod.object({
   highestValue: zod.number(),
   tag: zod.string().optional().describe("e.g. NEW, HOT, FREE"),
 });
+
+/**
+ * @summary List novelty items
+ */
+export const ListNoveltiesQueryParams = zod.object({
+  category: zod.coerce.string().optional(),
+});
+
+export const ListNoveltiesResponseItem = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  category: zod.string(),
+  image: zod.string(),
+  price: zod.number(),
+  rarity: zod.string(),
+  collection: zod.string(),
+});
+export const ListNoveltiesResponse = zod.array(ListNoveltiesResponseItem);
+
+/**
+ * @summary Purchase a novelty item
+ */
+export const BuyNoveltyParams = zod.object({
+  noveltyId: zod.coerce.string(),
+});
+
+export const BuyNoveltyResponse = zod.object({
+  inventoryItemId: zod.string(),
+  balance: zod.number(),
+});
+
+/**
+ * @summary Get user's purchased novelties
+ */
+export const ListNoveltyInventoryResponseItem = zod.object({
+  id: zod.string(),
+  noveltyId: zod.string(),
+  novelty: zod.object({
+    id: zod.string(),
+    name: zod.string(),
+    category: zod.string(),
+    image: zod.string(),
+    price: zod.number(),
+    rarity: zod.string(),
+    collection: zod.string(),
+  }),
+  acquiredAt: zod.coerce.date(),
+});
+export const ListNoveltyInventoryResponse = zod.array(
+  ListNoveltyInventoryResponseItem,
+);

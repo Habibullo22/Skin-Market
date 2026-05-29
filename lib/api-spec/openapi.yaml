@@ -19,6 +19,7 @@ tags:
   - name: stats
   - name: upgrade
   - name: admin
+  - name: novelties
 
 paths:
   /healthz:
@@ -567,6 +568,60 @@ paths:
               schema:
                 $ref: "#/components/schemas/Case"
 
+  /novelties:
+    get:
+      operationId: listNovelties
+      tags: [novelties]
+      summary: List novelty items
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Novelty list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Novelty"
+
+  /novelties/{noveltyId}/buy:
+    post:
+      operationId: buyNovelty
+      tags: [novelties]
+      summary: Purchase a novelty item
+      parameters:
+        - in: path
+          name: noveltyId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Purchase result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuyNoveltyResult"
+        "402":
+          description: Insufficient balance
+
+  /novelty-inventory:
+    get:
+      operationId: listNoveltyInventory
+      tags: [novelties]
+      summary: Get user's purchased novelties
+      responses:
+        "200":
+          description: Novelty inventory
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NoveltyInventoryItem"
+
 components:
   schemas:
     HealthStatus:
@@ -893,3 +948,32 @@ components:
       properties:
         price: { type: number }
         tag: { type: string, nullable: true }
+
+    Novelty:
+      type: object
+      required: [id, name, category, image, price, rarity, collection]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: string }
+        image: { type: string }
+        price: { type: number }
+        rarity: { type: string }
+        collection: { type: string }
+
+    NoveltyInventoryItem:
+      type: object
+      required: [id, noveltyId, novelty, acquiredAt]
+      properties:
+        id: { type: string }
+        noveltyId: { type: string }
+        novelty:
+          $ref: "#/components/schemas/Novelty"
+        acquiredAt: { type: string, format: date-time }
+
+    BuyNoveltyResult:
+      type: object
+      required: [inventoryItemId, balance]
+      properties:
+        inventoryItemId: { type: string }
+        balance: { type: number }
