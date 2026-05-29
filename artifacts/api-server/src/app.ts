@@ -4,12 +4,15 @@ import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { seedIfEmpty } from "./lib/seed";
+import { seedIfEmpty, seedMissingCases } from "./lib/seed";
 
 const app: Express = express();
 
 void seedIfEmpty().catch((err) => {
   logger.error({ err }, "Seed failed");
+});
+void seedMissingCases().catch((err) => {
+  logger.error({ err }, "seedMissingCases failed");
 });
 
 app.use(

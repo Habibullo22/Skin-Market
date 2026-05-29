@@ -812,6 +812,41 @@ export const QuickSellItemResponse = zod.object({
 });
 
 /**
+ * @summary Request a Steam withdrawal for an inventory item
+ */
+export const WithdrawItemParams = zod.object({
+  itemId: zod.coerce.string(),
+});
+
+export const WithdrawItemBody = zod.object({
+  tradeLink: zod.string(),
+});
+
+export const WithdrawItemResponse = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  skinName: zod.string(),
+  skinImage: zod.string(),
+  skinPrice: zod.number(),
+  tradeLink: zod.string(),
+  username: zod.string(),
+  status: zod.string(),
+  requestedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Buy a skin from the shop directly
+ */
+export const BuySkinParams = zod.object({
+  skinId: zod.coerce.string(),
+});
+
+export const BuySkinResponse = zod.object({
+  inventoryItemId: zod.string(),
+  balance: zod.number(),
+});
+
+/**
  * @summary Site overview stats (totals, biggest win, online count)
  */
 export const GetStatsOverviewResponse = zod.object({
@@ -1014,6 +1049,51 @@ export const AdminUpdateCaseResponse = zod.object({
   itemCount: zod.number(),
   highestValue: zod.number(),
   tag: zod.string().optional().describe("e.g. NEW, HOT, FREE"),
+});
+
+/**
+ * @summary List all Steam withdrawal requests
+ */
+export const AdminListWithdrawalsQueryParams = zod.object({
+  status: zod.coerce.string().optional(),
+});
+
+export const AdminListWithdrawalsResponseItem = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  skinName: zod.string(),
+  skinImage: zod.string(),
+  skinPrice: zod.number(),
+  tradeLink: zod.string(),
+  username: zod.string(),
+  status: zod.string(),
+  requestedAt: zod.coerce.date(),
+});
+export const AdminListWithdrawalsResponse = zod.array(
+  AdminListWithdrawalsResponseItem,
+);
+
+/**
+ * @summary Update withdrawal request status
+ */
+export const AdminUpdateWithdrawalParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const AdminUpdateWithdrawalBody = zod.object({
+  status: zod.string(),
+});
+
+export const AdminUpdateWithdrawalResponse = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  skinName: zod.string(),
+  skinImage: zod.string(),
+  skinPrice: zod.number(),
+  tradeLink: zod.string(),
+  username: zod.string(),
+  status: zod.string(),
+  requestedAt: zod.coerce.date(),
 });
 
 /**

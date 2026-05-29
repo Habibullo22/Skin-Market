@@ -859,6 +859,14 @@
   { id: "kilowatt_case", name: "Kilowatt Case", image: "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGJKz2lu_XsnXwtmkJjSU91dh8bj35VTqVBP4io_fr3sVtvD2O_Q9dqfEXTWSlepz4bA5THnikx915z6BytmuIHiXaAdyDpEhTflK7EdW-TaRMg", price: 14, tag: "NEW", filter: (s) => FILTERS["mid"](s) },
   { id: "revolution_case", name: "Revolution Case", image: "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGJKz2lu_XsnXwtmkJjSU91dh8bj35VTqVBP4io_fr3MVv_H4a6FucPPBWjDIkbdz4rg4Syyyxxsi5mzRntuvJCqVbwAgDZBwRPlK7EcZJ5GkQA", price: 22, tag: null, filter: (s) => FILTERS["mid"](s) },
   { id: "anubis_collection_case", name: "Anubis Collection Case", image: "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGJKz2lu_XsnXwtmkJjSU91dh8bj35VTqVBP4io_frnsVvqSqaqIscPbHWWPCw7t1srA9TXyxlhli62TT0o3lcXmRPlIgD8MhRvlK7EeYAylf3w", price: 26, tag: "HOT", filter: (s) => FILTERS["mid"](s) },
+
+  // Weapon-Specific Cases
+  { id: "ak47_hardcase", name: "AK-47 Hardcase", image: "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGJKz2lu_XsnXwtmkJjSU91dh8bj35VTqVBP4io_fr3sVtvD2O_Q9dqfEXTWSlepz4bA5THnikx915z6BytmuIHiXaAdyDpEhTflK7EdW-TaRMg", price: 20, tag: "NEW", filter: (s) => s.weapon === "AK-47" && s.rarity !== "consumer" },
+  { id: "awp_collection_case", name: "AWP Marksman Case", image: "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGJKz2lu_XsnXwtmkJjSU91dh8bj35VTqVBP4io_fr3EVvKD6MKU_cKPKXWHFxLkls7FsSnDqwUl_sWTczoqheHifbwMmD5F1RvlK7Ec_KL6Q_A", price: 25, tag: "POPULAR", filter: (s) => s.weapon === "AWP" && s.rarity !== "consumer" },
+  { id: "deagle_case", name: "Desert Eagle Elite Case", image: "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGJKz2lu_XsnXwtmkJjSU91dh8bj35VTqVBP4io_fr3QV7aD7OP01IfbGDzPCmbsm4LU5GnvkzUsi4WvUmIqtci_CPQNyApsjE_lK7EfrhW545A", price: 15, tag: null, filter: (s) => s.weapon === "Desert Eagle" && s.rarity !== "consumer" },
+  { id: "usp_case", name: "USP-S Precision Case", image: "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGJKz2lu_XsnXwtmkJjSU91dh8bj35VTqVBP4io_frnIV7Kb5OaU-JqfHDzXFle0u4LY8Gy_kkRgisGzcm4v4J3vDOAQmDMdyRvlK7EcmeCU3yw", price: 18, tag: null, filter: (s) => s.weapon === "USP-S" && s.rarity !== "consumer" },
+  { id: "knife_premium_case", name: "Knife & Gloves Premium Case", image: "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGJKz2lu_XsnXwtmkJjSU91dh8bj35VTqVBP4io_frHcVuPaoafU1JqiVWWSVkux15OQ8Giiylk0k5mvTnIqpd3PCaQIhWMYkE_lK7EcNeCKW-w", price: 199, tag: "RARE", filter: (s) => ["Karambit","Butterfly Knife","M9 Bayonet","Bayonet","Flip Knife","Gut Knife","Huntsman Knife","Falchion Knife","Bowie Knife","Shadow Daggers","Navaja Knife","Stiletto Knife","Talon Knife","Ursus Knife","Paracord Knife","Survival Knife","Nomad Knife","Skeleton Knife","Classic Knife"].includes(s.weapon) },
+  { id: "rifler_case", name: "Rifler's Arsenal Case", image: "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGJKz2lu_XsnXwtmkJjSU91dh8bj35VTqVBP4io_fr3MVv_H4a6FucPPBWjDIkbdz4rg4Syyyxxsi5mzRntuvJCqVbwAgDZBwRPlK7EcZJ5GkQA", price: 22, tag: "HOT", filter: (s) => ["AK-47","M4A4","M4A1-S","FAMAS","Galil AR","AUG","SG 553"].includes(s.weapon) && s.rarity !== "consumer" },
 ];
 
   // Add a free starter pack to the front
@@ -939,8 +947,14 @@ export const NOVELTY_DEFS: NoveltyDef[] = [
 ];
 
   export const BOT_NAMES = [
-    "kingShine", "Mr_Whisper", "Zedra", "Catarinae", "GhostlyEcho", "Voltaic",
-    "RedlineX", "Nimbus", "OrbitOpal", "QuasarKite", "ShadeKraken", "Thorne",
-    "VioletSnap", "FrostByte", "CinderRose",
+    "alex_97", "mikeR", "tomski", "darkjay", "lena_k", "stefan_p", "julia_m",
+    "marco_v", "nina_s", "chris_w", "peter_b", "sarah_l", "david_n", "emma_t",
+    "lucas_h", "anna_r", "james_f", "lisa_g", "ryan_c", "mia_d", "oliver_x",
+    "chloe_j", "ethan_q", "zoe_b", "noah_z", "ava_p", "liam_y", "ella_s",
+    "mason_r", "grace_v", "logan_k", "harper_m", "aiden_t", "lily_w", "jackson_f",
+    "scarlett_c", "carter_b", "aria_l", "wyatt_n", "layla_h", "grayson_d",
+    "nora_x", "jayden_r", "riley_g", "luke_q", "zoey_j", "henry_p", "stella_z",
+    "eli_y", "violet_s", "owen_k", "aurora_v", "leo_m", "penelope_t", "daniel_f",
+    "cora_b", "jack_w", "naomi_r", "sam_c", "hazel_l",
   ];
   

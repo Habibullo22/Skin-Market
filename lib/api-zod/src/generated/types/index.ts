@@ -7,9 +7,11 @@
  */
 
 export * from "./adminListUsersParams";
+export * from "./adminListWithdrawalsParams";
 export * from "./adminStats";
 export * from "./adminUpdateCaseInput";
 export * from "./adminUpdateUserInput";
+export * from "./adminUpdateWithdrawalInput";
 export * from "./authInput";
 export * from "./battle";
 export * from "./battleDetail";
@@ -19,6 +21,7 @@ export * from "./battleRound";
 export * from "./battleRoundDropsItem";
 export * from "./battleStatus";
 export * from "./buyNoveltyResult";
+export * from "./buySkinResult";
 export * from "./case";
 export * from "./caseDetail";
 export * from "./caseItem";
@@ -56,3 +59,5 @@ export * from "./topPlayerBiggestSkin";
 export * from "./upgradeInput";
 export * from "./upgradeResult";
 export * from "./user";
+export * from "./withdrawalRequest";
+export * from "./withdrawInput";

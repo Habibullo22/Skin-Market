@@ -14,6 +14,7 @@ import {
   recentDropsTable,
   noveltiesTable,
   noveltyInventoryTable,
+  withdrawalRequestsTable,
   type Skin,
   type Case,
 } from "@workspace/db";
@@ -41,6 +42,12 @@ import {
   AdminUpdateCaseBody,
   ListNoveltiesQueryParams,
   BuyNoveltyParams,
+  WithdrawItemParams,
+  WithdrawItemBody,
+  BuySkinParams,
+  AdminListWithdrawalsQueryParams,
+  AdminUpdateWithdrawalParams,
+  AdminUpdateWithdrawalBody,
 } from "@workspace/api-zod";
 import bcrypt from "bcryptjs";
 import {
@@ -52,6 +59,64 @@ import {
 } from "../lib/session";
 
 const router: IRouter = Router();
+
+// ── Bot auto-fill timer ───────────────────────────────────────────────────────
+const BOT_POOL = [
+  "alex_97", "mikeR", "tomski", "darkjay", "lena_k", "stefan_p", "julia_m",
+  "marco_v", "nina_s", "chris_w", "peter_b", "sarah_l", "david_n", "emma_t",
+  "lucas_h", "anna_r", "james_f", "lisa_g", "ryan_c", "mia_d", "oliver_x",
+  "chloe_j", "ethan_q", "zoe_b", "noah_z", "ava_p", "liam_y", "ella_s",
+  "mason_r", "grace_v", "logan_k", "harper_m", "aiden_t", "lily_w",
+  "scarlett_c", "carter_b", "aria_l", "wyatt_n", "layla_h", "grayson_d",
+  "nora_x", "jayden_r", "riley_g", "luke_q", "zoey_j", "henry_p", "stella_z",
+  "eli_y", "violet_s", "owen_k", "aurora_v", "leo_m", "penelope_t", "daniel_f",
+];
+
+function botNameForSlot(battleId: string, slot: number): string {
+  // Deterministic but not obviously a bot
+  let hash = 0;
+  const key = `${battleId}-${slot}`;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  return BOT_POOL[hash % BOT_POOL.length];
+}
+
+const battleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+async function autoFillAndStartBattle(battleId: string) {
+  const [b] = await db.select().from(battlesTable).where(eq(battlesTable.id, battleId)).limit(1);
+  if (!b || b.status !== "waiting") return;
+
+  const players = await db
+    .select()
+    .from(battlePlayersTable)
+    .where(eq(battlePlayersTable.battleId, battleId));
+  if (players.length >= b.playerCount) return;
+
+  const taken = new Set(players.map((p) => p.slot));
+  for (let s = 0; s < b.playerCount; s++) {
+    if (!taken.has(s)) {
+      const bName = botNameForSlot(battleId, s);
+      await db.insert(battlePlayersTable).values({
+        battleId,
+        slot: s,
+        isBot: true,
+        botName: bName,
+      });
+    }
+  }
+  await db.update(battlesTable).set({ status: "in_progress" }).where(eq(battlesTable.id, battleId));
+  await startBattle(battleId);
+}
+
+function scheduleAutoFill(battleId: string) {
+  const existing = battleTimers.get(battleId);
+  if (existing) clearTimeout(existing);
+  const t = setTimeout(async () => {
+    battleTimers.delete(battleId);
+    try { await autoFillAndStartBattle(battleId); } catch { /* ignore - battle may have started */ }
+  }, 7000);
+  battleTimers.set(battleId, t);
+}
 
 function userToDto(u: typeof usersTable.$inferSelect) {
   return {
@@ -640,7 +705,7 @@ async function buildBattleSummary(b: typeof battlesTable.$inferSelect) {
         ? userToDto(p.u)
         : {
             id: `bot-${b.id}-${p.p.slot}`,
-            username: `Bot ${p.p.slot}`,
+            username: p.p.botName ?? botNameForSlot(b.id, p.p.slot),
             avatar: avatarForSeed(`bot-${b.id}-${p.p.slot}`),
             balance: 0,
             totalWinnings: 0,
@@ -723,6 +788,10 @@ router.post("/battles", async (req, res) => {
     userId: req.userId,
     isBot: false,
   });
+  // Schedule auto-fill with bots after 7 seconds if players haven't joined
+  if (battle.playerCount > 1) {
+    scheduleAutoFill(battle.id);
+  }
   const summary = await buildBattleSummary(battle);
   // Strip rounds for Battle list-shape response
   const { rounds: _r, ...battleDto } = summary;
@@ -851,8 +920,9 @@ router.post("/battles/:battleId/join", async (req, res) => {
     });
   }
 
-  // Optionally fill remaining slots with bots
+  // Optionally fill remaining slots with bots immediately
   if (body.fillBots) {
+    battleTimers.delete(battleId); // cancel any pending auto-fill
     const refreshed = await db
       .select()
       .from(battlePlayersTable)
@@ -860,12 +930,23 @@ router.post("/battles/:battleId/join", async (req, res) => {
     const taken = new Set(refreshed.map((p) => p.slot));
     for (let s = 0; s < b.playerCount; s++) {
       if (!taken.has(s)) {
+        const bName = botNameForSlot(battleId, s);
         await db.insert(battlePlayersTable).values({
           battleId,
           slot: s,
           isBot: true,
+          botName: bName,
         });
       }
+    }
+  } else if (!meAlreadyIn) {
+    // A human joined but there are still open slots — reschedule 7s timer
+    const currentPlayers = await db
+      .select()
+      .from(battlePlayersTable)
+      .where(eq(battlePlayersTable.battleId, battleId));
+    if (currentPlayers.length < b.playerCount) {
+      scheduleAutoFill(battleId);
     }
   }
 
@@ -1198,6 +1279,79 @@ router.patch("/admin/cases/:id", async (req, res) => {
   res.json(await caseSummary(c));
 });
 
+// ── Steam Withdrawal ─────────────────────────────────────────────────────────
+
+router.post("/inventory/:itemId/withdraw", async (req, res) => {
+  const { itemId } = WithdrawItemParams.parse(req.params);
+  const body = WithdrawItemBody.parse(req.body);
+  const userId = req.userId!;
+
+  const [item] = await db
+    .select({ inv: inventoryTable, skin: skinsTable })
+    .from(inventoryTable)
+    .innerJoin(skinsTable, eq(skinsTable.id, inventoryTable.skinId))
+    .where(and(eq(inventoryTable.id, itemId), eq(inventoryTable.userId, userId)))
+    .limit(1);
+
+  if (!item) {
+    res.status(404).json({ error: "Item not found in your inventory" });
+    return;
+  }
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+
+  // Remove from inventory
+  await db.delete(inventoryTable).where(eq(inventoryTable.id, itemId));
+
+  // Create withdrawal request for admin
+  const [request] = await db
+    .insert(withdrawalRequestsTable)
+    .values({
+      userId,
+      skinName: item.skin.name,
+      skinImage: item.skin.image,
+      skinPrice: Number(item.skin.price),
+      tradeLink: body.tradeLink,
+      username: user?.username ?? "unknown",
+      status: "pending",
+    })
+    .returning();
+
+  res.json(request);
+});
+
+// ── Shop: Buy skin directly ───────────────────────────────────────────────────
+
+router.post("/skins/:skinId/buy", async (req, res) => {
+  const { skinId } = BuySkinParams.parse(req.params);
+  const userId = req.userId!;
+
+  const [skin] = await db.select().from(skinsTable).where(eq(skinsTable.id, skinId)).limit(1);
+  if (!skin) {
+    res.status(404).json({ error: "Skin not found" });
+    return;
+  }
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  if (!user || Number(user.balance) < Number(skin.price)) {
+    res.status(402).json({ error: "Insufficient balance" });
+    return;
+  }
+
+  await db
+    .update(usersTable)
+    .set({ balance: sql`${usersTable.balance} - ${skin.price}` })
+    .where(eq(usersTable.id, userId));
+
+  const [inv] = await db
+    .insert(inventoryTable)
+    .values({ userId, skinId: skin.id, source: "shop" })
+    .returning();
+
+  const [updated] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  res.json({ inventoryItemId: inv.id, balance: Number(updated.balance) });
+});
+
 // ── Novelties ────────────────────────────────────────────────────────────────
 
 router.get("/novelties", async (req, res) => {
@@ -1244,6 +1398,35 @@ router.post("/novelties/:noveltyId/buy", async (req, res) => {
     .returning();
 
   res.json({ inventoryItemId: inv.id, balance: newBalance.balance });
+});
+
+// ── Admin: Withdrawals ────────────────────────────────────────────────────────
+
+router.get("/admin/withdrawals", requireAdmin, async (req, res) => {
+  const { status } = AdminListWithdrawalsQueryParams.parse(req.query);
+  const rows = await db
+    .select()
+    .from(withdrawalRequestsTable)
+    .where(status ? eq(withdrawalRequestsTable.status, status) : undefined)
+    .orderBy(desc(withdrawalRequestsTable.requestedAt));
+  res.json(rows);
+});
+
+router.patch("/admin/withdrawals/:id", requireAdmin, async (req, res) => {
+  const { id } = AdminUpdateWithdrawalParams.parse(req.params);
+  const body = AdminUpdateWithdrawalBody.parse(req.body);
+
+  const [updated] = await db
+    .update(withdrawalRequestsTable)
+    .set({ status: body.status })
+    .where(eq(withdrawalRequestsTable.id, id))
+    .returning();
+
+  if (!updated) {
+    res.status(404).json({ error: "Withdrawal request not found" });
+    return;
+  }
+  res.json(updated);
 });
 
 router.get("/novelty-inventory", async (req, res) => {

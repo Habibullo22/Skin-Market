@@ -329,6 +329,31 @@ export interface BuyNoveltyResult {
   balance: number;
 }
 
+export interface WithdrawInput {
+  tradeLink: string;
+}
+
+export interface WithdrawalRequest {
+  id: string;
+  userId: string;
+  skinName: string;
+  skinImage: string;
+  skinPrice: number;
+  tradeLink: string;
+  username: string;
+  status: string;
+  requestedAt: string;
+}
+
+export interface BuySkinResult {
+  inventoryItemId: string;
+  balance: number;
+}
+
+export interface AdminUpdateWithdrawalInput {
+  status: string;
+}
+
 export type ListSkinsParams = {
   q?: string;
   rarity?: string;
@@ -376,6 +401,10 @@ export type ListUpgradeTargetsParams = {
 
 export type AdminListUsersParams = {
   q?: string;
+};
+
+export type AdminListWithdrawalsParams = {
+  status?: string;
 };
 
 export type ListNoveltiesParams = {

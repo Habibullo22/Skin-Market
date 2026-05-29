@@ -403,6 +403,48 @@ paths:
               schema:
                 $ref: "#/components/schemas/User"
 
+  /inventory/{itemId}/withdraw:
+    post:
+      operationId: withdrawItem
+      tags: [inventory]
+      summary: Request a Steam withdrawal for an inventory item
+      parameters:
+        - in: path
+          name: itemId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WithdrawInput"
+      responses:
+        "200":
+          description: Withdrawal request created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WithdrawalRequest"
+
+  /skins/{skinId}/buy:
+    post:
+      operationId: buySkin
+      tags: [skins]
+      summary: Buy a skin from the shop directly
+      parameters:
+        - in: path
+          name: skinId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Purchase result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuySkinResult"
+
   /stats/overview:
     get:
       operationId: getStatsOverview
@@ -567,6 +609,49 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Case"
+
+  /admin/withdrawals:
+    get:
+      operationId: adminListWithdrawals
+      tags: [admin]
+      summary: List all Steam withdrawal requests
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+      responses:
+        "200":
+          description: Withdrawal requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WithdrawalRequest"
+
+  /admin/withdrawals/{id}:
+    patch:
+      operationId: adminUpdateWithdrawal
+      tags: [admin]
+      summary: Update withdrawal request status
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateWithdrawalInput"
+      responses:
+        "200":
+          description: Updated withdrawal request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WithdrawalRequest"
 
   /novelties:
     get:
@@ -977,3 +1062,36 @@ components:
       properties:
         inventoryItemId: { type: string }
         balance: { type: number }
+
+    WithdrawInput:
+      type: object
+      required: [tradeLink]
+      properties:
+        tradeLink: { type: string }
+
+    WithdrawalRequest:
+      type: object
+      required: [id, userId, skinName, skinImage, skinPrice, tradeLink, username, status, requestedAt]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        skinName: { type: string }
+        skinImage: { type: string }
+        skinPrice: { type: number }
+        tradeLink: { type: string }
+        username: { type: string }
+        status: { type: string }
+        requestedAt: { type: string, format: date-time }
+
+    BuySkinResult:
+      type: object
+      required: [inventoryItemId, balance]
+      properties:
+        inventoryItemId: { type: string }
+        balance: { type: number }
+
+    AdminUpdateWithdrawalInput:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }

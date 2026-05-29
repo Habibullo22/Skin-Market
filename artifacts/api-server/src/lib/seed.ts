@@ -17,25 +17,62 @@ function avatarFor(seed: string) {
 
 function rarityWeight(s: SkinSeed): number {
   // Steam-ish drop odds. Higher = more common.
+  let base: number;
   switch (s.rarity) {
     case "consumer":
-      return 100;
+      base = 100;
+      break;
     case "industrial":
-      return 80;
+      base = 80;
+      break;
     case "milspec":
-      return 50;
+      base = 50;
+      break;
     case "restricted":
-      return 18;
+      base = 18;
+      break;
     case "classified":
-      return 6;
+      base = 6;
+      break;
     case "covert":
-      return 1.6;
+      base = 1.6;
+      break;
     case "contraband":
-      return 0.5;
+      base = 0.5;
+      break;
     case "gold":
-      return 0.26; // knives ~ 1 / 400
+      base = 0.26; // knives ~ 1 / 400
+      break;
     default:
-      return 1;
+      base = 1;
+  }
+  // Further reduce high-value skins so expensive items are harder to get
+  if (s.price >= 10000) base *= 0.1;
+  else if (s.price >= 5000) base *= 0.2;
+  else if (s.price >= 2000) base *= 0.35;
+  else if (s.price >= 1000) base *= 0.5;
+  else if (s.price >= 500) base *= 0.65;
+  return base;
+}
+
+export async function seedMissingCases() {
+  // Runs on every startup — inserts any CASE_DEFS that are not yet in the DB
+  const existing = await db.select({ id: casesTable.id }).from(casesTable);
+  const existingIds = new Set(existing.map((r) => r.id));
+  const missing = CASE_DEFS.filter((c) => !existingIds.has(c.id));
+  if (missing.length === 0) return;
+
+  logger.info({ count: missing.length }, "Seeding missing cases...");
+  const skins = buildSkinSeeds();
+
+  for (const c of missing) {
+    await db.insert(casesTable).values({ id: c.id, name: c.name, image: c.image, price: c.price, tag: c.tag ?? null });
+    const pool = skins.filter(c.filter);
+    if (pool.length === 0) continue;
+    const sorted = [...pool].sort((a, b) => a.price - b.price);
+    const trimmed = sorted.length > 30 ? [...sorted.slice(0, 18), ...sorted.slice(-12)] : sorted;
+    await db.insert(caseItemsTable).values(trimmed.map((s) => ({ caseId: c.id, skinId: s.id, weight: rarityWeight(s) })));
+    logger.info({ caseId: c.id, items: trimmed.length }, "Seeded missing case");
   }
 }
 

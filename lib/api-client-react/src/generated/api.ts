@@ -18,13 +18,16 @@ import type {
 
 import type {
   AdminListUsersParams,
+  AdminListWithdrawalsParams,
   AdminStats,
   AdminUpdateCaseInput,
   AdminUpdateUserInput,
+  AdminUpdateWithdrawalInput,
   AuthInput,
   Battle,
   BattleDetail,
   BuyNoveltyResult,
+  BuySkinResult,
   Case,
   CaseDetail,
   CaseOpenResult,
@@ -52,6 +55,8 @@ import type {
   UpgradeInput,
   UpgradeResult,
   User,
+  WithdrawInput,
+  WithdrawalRequest,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -1718,6 +1723,177 @@ export const useQuickSellItem = <
 };
 
 /**
+ * @summary Request a Steam withdrawal for an inventory item
+ */
+export const getWithdrawItemUrl = (itemId: string) => {
+  return `/api/inventory/${itemId}/withdraw`;
+};
+
+export const withdrawItem = async (
+  itemId: string,
+  withdrawInput: WithdrawInput,
+  options?: RequestInit,
+): Promise<WithdrawalRequest> => {
+  return customFetch<WithdrawalRequest>(getWithdrawItemUrl(itemId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(withdrawInput),
+  });
+};
+
+export const getWithdrawItemMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof withdrawItem>>,
+    TError,
+    { itemId: string; data: BodyType<WithdrawInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof withdrawItem>>,
+  TError,
+  { itemId: string; data: BodyType<WithdrawInput> },
+  TContext
+> => {
+  const mutationKey = ["withdrawItem"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof withdrawItem>>,
+    { itemId: string; data: BodyType<WithdrawInput> }
+  > = (props) => {
+    const { itemId, data } = props ?? {};
+
+    return withdrawItem(itemId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type WithdrawItemMutationResult = NonNullable<
+  Awaited<ReturnType<typeof withdrawItem>>
+>;
+export type WithdrawItemMutationBody = BodyType<WithdrawInput>;
+export type WithdrawItemMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Request a Steam withdrawal for an inventory item
+ */
+export const useWithdrawItem = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof withdrawItem>>,
+    TError,
+    { itemId: string; data: BodyType<WithdrawInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof withdrawItem>>,
+  TError,
+  { itemId: string; data: BodyType<WithdrawInput> },
+  TContext
+> => {
+  return useMutation(getWithdrawItemMutationOptions(options));
+};
+
+/**
+ * @summary Buy a skin from the shop directly
+ */
+export const getBuySkinUrl = (skinId: string) => {
+  return `/api/skins/${skinId}/buy`;
+};
+
+export const buySkin = async (
+  skinId: string,
+  options?: RequestInit,
+): Promise<BuySkinResult> => {
+  return customFetch<BuySkinResult>(getBuySkinUrl(skinId), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getBuySkinMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof buySkin>>,
+    TError,
+    { skinId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof buySkin>>,
+  TError,
+  { skinId: string },
+  TContext
+> => {
+  const mutationKey = ["buySkin"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof buySkin>>,
+    { skinId: string }
+  > = (props) => {
+    const { skinId } = props ?? {};
+
+    return buySkin(skinId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BuySkinMutationResult = NonNullable<
+  Awaited<ReturnType<typeof buySkin>>
+>;
+
+export type BuySkinMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Buy a skin from the shop directly
+ */
+export const useBuySkin = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof buySkin>>,
+    TError,
+    { skinId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof buySkin>>,
+  TError,
+  { skinId: string },
+  TContext
+> => {
+  return useMutation(getBuySkinMutationOptions(options));
+};
+
+/**
  * @summary Site overview stats (totals, biggest win, online count)
  */
 export const getGetStatsOverviewUrl = () => {
@@ -2466,6 +2642,194 @@ export const useAdminUpdateCase = <
   TContext
 > => {
   return useMutation(getAdminUpdateCaseMutationOptions(options));
+};
+
+/**
+ * @summary List all Steam withdrawal requests
+ */
+export const getAdminListWithdrawalsUrl = (
+  params?: AdminListWithdrawalsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/withdrawals?${stringifiedParams}`
+    : `/api/admin/withdrawals`;
+};
+
+export const adminListWithdrawals = async (
+  params?: AdminListWithdrawalsParams,
+  options?: RequestInit,
+): Promise<WithdrawalRequest[]> => {
+  return customFetch<WithdrawalRequest[]>(getAdminListWithdrawalsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getAdminListWithdrawalsQueryKey = (
+  params?: AdminListWithdrawalsParams,
+) => {
+  return [`/api/admin/withdrawals`, ...(params ? [params] : [])] as const;
+};
+
+export const getAdminListWithdrawalsQueryOptions = <
+  TData = Awaited<ReturnType<typeof adminListWithdrawals>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: AdminListWithdrawalsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof adminListWithdrawals>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getAdminListWithdrawalsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof adminListWithdrawals>>
+  > = ({ signal }) =>
+    adminListWithdrawals(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof adminListWithdrawals>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type AdminListWithdrawalsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof adminListWithdrawals>>
+>;
+export type AdminListWithdrawalsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all Steam withdrawal requests
+ */
+
+export function useAdminListWithdrawals<
+  TData = Awaited<ReturnType<typeof adminListWithdrawals>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: AdminListWithdrawalsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof adminListWithdrawals>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getAdminListWithdrawalsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update withdrawal request status
+ */
+export const getAdminUpdateWithdrawalUrl = (id: string) => {
+  return `/api/admin/withdrawals/${id}`;
+};
+
+export const adminUpdateWithdrawal = async (
+  id: string,
+  adminUpdateWithdrawalInput: AdminUpdateWithdrawalInput,
+  options?: RequestInit,
+): Promise<WithdrawalRequest> => {
+  return customFetch<WithdrawalRequest>(getAdminUpdateWithdrawalUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminUpdateWithdrawalInput),
+  });
+};
+
+export const getAdminUpdateWithdrawalMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminUpdateWithdrawal>>,
+    TError,
+    { id: string; data: BodyType<AdminUpdateWithdrawalInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminUpdateWithdrawal>>,
+  TError,
+  { id: string; data: BodyType<AdminUpdateWithdrawalInput> },
+  TContext
+> => {
+  const mutationKey = ["adminUpdateWithdrawal"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminUpdateWithdrawal>>,
+    { id: string; data: BodyType<AdminUpdateWithdrawalInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return adminUpdateWithdrawal(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminUpdateWithdrawalMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminUpdateWithdrawal>>
+>;
+export type AdminUpdateWithdrawalMutationBody =
+  BodyType<AdminUpdateWithdrawalInput>;
+export type AdminUpdateWithdrawalMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update withdrawal request status
+ */
+export const useAdminUpdateWithdrawal = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminUpdateWithdrawal>>,
+    TError,
+    { id: string; data: BodyType<AdminUpdateWithdrawalInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminUpdateWithdrawal>>,
+  TError,
+  { id: string; data: BodyType<AdminUpdateWithdrawalInput> },
+  TContext
+> => {
+  return useMutation(getAdminUpdateWithdrawalMutationOptions(options));
 };
 
 /**

@@ -97,6 +97,7 @@ export const battlePlayersTable = pgTable("battle_players", {
   slot: integer("slot").notNull(),
   userId: uuid("user_id").references(() => usersTable.id),
   isBot: boolean("is_bot").notNull().default(false),
+  botName: text("bot_name"),
   totalValue: doublePrecision("total_value").notNull().default(0),
 });
 
@@ -155,4 +156,19 @@ export type BattlePlayerRow = typeof battlePlayersTable.$inferSelect;
 export type BattleRoundRow = typeof battleRoundsTable.$inferSelect;
 export type RecentDropRow = typeof recentDropsTable.$inferSelect;
 export type Novelty = typeof noveltiesTable.$inferSelect;
+export const withdrawalRequestsTable = pgTable("withdrawal_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => usersTable.id, { onDelete: "cascade" }),
+  skinName: text("skin_name").notNull(),
+  skinImage: text("skin_image").notNull(),
+  skinPrice: doublePrecision("skin_price").notNull(),
+  tradeLink: text("trade_link").notNull(),
+  username: text("username").notNull(),
+  status: text("status").notNull().default("pending"),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type NoveltyInventoryItem = typeof noveltyInventoryTable.$inferSelect;
+export type WithdrawalRequest = typeof withdrawalRequestsTable.$inferSelect;
