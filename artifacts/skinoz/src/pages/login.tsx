@@ -38,7 +38,7 @@ export default function Login() {
       queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
       toast({
         title: mode === "login" ? "Welcome back!" : "Account created!",
-        description: mode === "register" ? "You start with 5,000 coins. Good luck!" : "",
+        description: mode === "register" ? "Welcome to Skinoz! Deposit funds to start playing." : "",
       });
       setLocation("/");
     };

@@ -1097,6 +1097,68 @@ export const AdminUpdateWithdrawalResponse = zod.object({
 });
 
 /**
+ * @summary Submit a deposit request (HUMO / UzCard / Visa)
+ */
+export const createDepositRequestBodyAmountMin = 1000;
+
+export const CreateDepositRequestBody = zod.object({
+  amount: zod.number().min(createDepositRequestBodyAmountMin),
+  method: zod.enum(["humo", "uzcard", "visa"]),
+  receipt: zod
+    .string()
+    .optional()
+    .describe("Base64 data URL of payment screenshot"),
+});
+
+/**
+ * @summary List all deposit requests
+ */
+export const AdminListDepositsQueryParams = zod.object({
+  status: zod.coerce.string().optional(),
+});
+
+export const AdminListDepositsResponseItem = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  username: zod.string(),
+  amount: zod.number(),
+  method: zod.string(),
+  receipt: zod.string().nullish(),
+  status: zod.string(),
+  note: zod.string().nullish(),
+  requestedAt: zod.coerce.date(),
+  processedAt: zod.coerce.date().nullish(),
+});
+export const AdminListDepositsResponse = zod.array(
+  AdminListDepositsResponseItem,
+);
+
+/**
+ * @summary Approve or reject a deposit request
+ */
+export const AdminUpdateDepositParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const AdminUpdateDepositBody = zod.object({
+  status: zod.enum(["approved", "rejected"]),
+  note: zod.string().optional(),
+});
+
+export const AdminUpdateDepositResponse = zod.object({
+  id: zod.string(),
+  userId: zod.string(),
+  username: zod.string(),
+  amount: zod.number(),
+  method: zod.string(),
+  receipt: zod.string().nullish(),
+  status: zod.string(),
+  note: zod.string().nullish(),
+  requestedAt: zod.coerce.date(),
+  processedAt: zod.coerce.date().nullish(),
+});
+
+/**
  * @summary List novelty items
  */
 export const ListNoveltiesQueryParams = zod.object({

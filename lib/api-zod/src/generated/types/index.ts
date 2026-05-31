@@ -6,10 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./adminListDepositsParams";
 export * from "./adminListUsersParams";
 export * from "./adminListWithdrawalsParams";
 export * from "./adminStats";
 export * from "./adminUpdateCaseInput";
+export * from "./adminUpdateDepositInput";
+export * from "./adminUpdateDepositInputStatus";
 export * from "./adminUpdateUserInput";
 export * from "./adminUpdateWithdrawalInput";
 export * from "./authInput";
@@ -31,6 +34,9 @@ export * from "./createBattleInputMode";
 export * from "./createBattleInputPlayerCount";
 export * from "./createListingInput";
 export * from "./depositInput";
+export * from "./depositRequestInput";
+export * from "./depositRequestInputMethod";
+export * from "./depositRequestResponse";
 export * from "./healthStatus";
 export * from "./inventoryItem";
 export * from "./inventoryItemSource";

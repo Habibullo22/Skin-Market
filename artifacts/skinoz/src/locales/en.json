@@ -1,0 +1,57 @@
+{
+  "nav": {
+    "cases": "Cases",
+    "battles": "Battles",
+    "upgrade": "Upgrade",
+    "market": "Market",
+    "inventory": "Inventory",
+    "skins": "Skins",
+    "deposit": "Deposit",
+    "signIn": "Sign In",
+    "profile": "Profile",
+    "adminPanel": "Admin Panel",
+    "signOut": "Sign Out"
+  },
+  "deposit": {
+    "title": "Deposit Funds",
+    "subtitle": "Select a payment method and enter the amount",
+    "chooseMethod": "Choose Payment Method",
+    "amount": "Amount (UZS)",
+    "amountPlaceholder": "Enter amount (min 10,000)",
+    "continue": "Continue",
+    "paymentDetails": "Payment Details",
+    "transferTo": "Transfer to this card:",
+    "cardNumber": "Card Number",
+    "amountLabel": "Amount",
+    "bankName": "Bank",
+    "instructions": "Transfer the exact amount shown above to the card number. After payment, upload your receipt screenshot.",
+    "uploadReceipt": "Upload Receipt Screenshot",
+    "uploadHint": "Take a screenshot of your payment confirmation",
+    "iPaid": "I Have Paid",
+    "submitting": "Submitting...",
+    "successTitle": "Deposit Submitted",
+    "successDesc": "Your deposit request has been submitted. An admin will review and credit your account within 24 hours.",
+    "backHome": "Back to Home",
+    "newRequest": "Submit Another Request",
+    "pending": "Pending Review",
+    "approved": "Approved",
+    "rejected": "Rejected"
+  },
+  "home": {
+    "openCase": "Open Case",
+    "price": "Price",
+    "freePack": "FREE",
+    "cases": "Cases",
+    "liveDrops": "Live Drops",
+    "topPlayers": "Top Players"
+  },
+  "common": {
+    "coins": "Coins",
+    "loading": "Loading...",
+    "error": "Something went wrong",
+    "back": "Back",
+    "cancel": "Cancel",
+    "save": "Save",
+    "confirm": "Confirm"
+  }
+}

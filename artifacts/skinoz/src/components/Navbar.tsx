@@ -1,7 +1,6 @@
 import { Link, useLocation } from "wouter";
 import {
   useGetMe,
-  useDeposit,
   useLogout,
   getGetMeQueryKey,
 } from "@workspace/api-client-react";
@@ -15,16 +14,11 @@ import {
   Zap,
   Shield,
   LogOut,
-  Sparkles,
+  Globe,
+  Menu,
+  X,
 } from "lucide-react";
 import { Button } from "./ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "./ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,32 +28,22 @@ import {
 } from "./ui/dropdown-menu";
 import { formatCoins } from "../lib/utils";
 import { useState } from "react";
-import { useToast } from "../hooks/use-toast";
+import { useTranslation } from "react-i18next";
+import { setLanguage } from "../i18n";
+
+const LANGS = [
+  { code: "en", label: "EN", flag: "🇬🇧" },
+  { code: "ru", label: "RU", flag: "🇷🇺" },
+  { code: "uz", label: "UZ", flag: "🇺🇿" },
+];
 
 export function Navbar() {
   const [, setLocation] = useLocation();
   const { data: user } = useGetMe();
   const queryClient = useQueryClient();
-  const deposit = useDeposit();
   const logout = useLogout();
-  const { toast } = useToast();
-  const [depositOpen, setDepositOpen] = useState(false);
-
-  const handleDeposit = (amount: number) => {
-    deposit.mutate(
-      { data: { amount } },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
-          toast({
-            title: "Deposit Successful",
-            description: `Added ${formatCoins(amount)} to your balance.`,
-          });
-          setDepositOpen(false);
-        },
-      },
-    );
-  };
+  const { t, i18n } = useTranslation();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = () => {
     logout.mutate(undefined, {
@@ -70,73 +54,82 @@ export function Navbar() {
     });
   };
 
+  const navLinks = [
+    { href: "/", label: t("nav.cases"), icon: <Package className="w-4 h-4" /> },
+    { href: "/battles", label: t("nav.battles"), icon: <Sword className="w-4 h-4" /> },
+    { href: "/upgrade", label: t("nav.upgrade"), icon: <Zap className="w-4 h-4" /> },
+    { href: "/market", label: t("nav.market"), icon: <ShoppingBag className="w-4 h-4" /> },
+    { href: "/inventory", label: t("nav.inventory"), icon: <Grid className="w-4 h-4" /> },
+    { href: "/skins", label: t("nav.skins"), icon: <Package className="w-4 h-4" /> },
+  ];
+
   return (
     <nav className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container mx-auto flex h-16 items-center px-4">
-        <Link href="/" className="flex items-center gap-2 mr-8">
-          <span className="text-2xl font-black tracking-tighter text-primary drop-shadow-[0_0_10px_rgba(235,75,75,0.5)]">
+      <div className="container mx-auto flex h-16 items-center px-4 gap-4">
+        {/* Logo */}
+        <Link href="/" className="flex items-center gap-2 flex-shrink-0">
+          <span className="text-xl sm:text-2xl font-black tracking-tighter text-primary drop-shadow-[0_0_10px_rgba(235,75,75,0.5)]">
             SKINOZ
           </span>
         </Link>
 
-        <div className="flex gap-6 flex-1">
-          <Link href="/" className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors">
-            <Package className="w-4 h-4" /> Cases
-          </Link>
-          <Link href="/battles" className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors">
-            <Sword className="w-4 h-4" /> Battles
-          </Link>
-          <Link href="/upgrade" className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors">
-            <Zap className="w-4 h-4" /> Upgrade
-          </Link>
-          <Link href="/market" className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors">
-            <ShoppingBag className="w-4 h-4" /> Market
-          </Link>
-          <Link href="/inventory" className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors">
-            <Grid className="w-4 h-4" /> Inventory
-          </Link>
-          <Link href="/skins" className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors">
-            <Package className="w-4 h-4" /> Skins
-          </Link>
-          <Link href="/novelties" className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors">
-            <Sparkles className="w-4 h-4" /> Novelties
-          </Link>
+        {/* Desktop nav */}
+        <div className="hidden lg:flex gap-4 flex-1">
+          {navLinks.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              className="text-sm font-medium text-muted-foreground hover:text-foreground flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              {l.icon} {l.label}
+            </Link>
+          ))}
         </div>
 
+        <div className="flex-1 lg:flex-none" />
+
+        {/* Right side */}
         {user ? (
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 bg-secondary/50 px-3 py-1.5 rounded-md border border-border">
-              <Coins className="w-4 h-4 text-yellow-500" />
-              <span className="font-bold text-yellow-500">{formatCoins(user.balance)}</span>
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Balance */}
+            <div className="flex items-center gap-1.5 bg-secondary/50 px-2 sm:px-3 py-1.5 rounded-md border border-border">
+              <Coins className="w-4 h-4 text-yellow-500 flex-shrink-0" />
+              <span className="font-bold text-yellow-500 text-sm">{formatCoins(user.balance)}</span>
             </div>
 
-            <Dialog open={depositOpen} onOpenChange={setDepositOpen}>
-              <DialogTrigger asChild>
-                <Button variant="default" size="sm" className="bg-green-500 hover:bg-green-600 text-white font-bold border-none">
-                  DEPOSIT
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-md bg-card border-border">
-                <DialogHeader>
-                  <DialogTitle className="text-2xl font-bold">Deposit Coins</DialogTitle>
-                </DialogHeader>
-                <div className="grid grid-cols-2 gap-4 py-4">
-                  {[100, 500, 1000, 5000].map((amount) => (
-                    <Button
-                      key={amount}
-                      variant="outline"
-                      className="h-20 flex flex-col gap-2 hover:border-primary hover:bg-primary/10 transition-all"
-                      onClick={() => handleDeposit(amount)}
-                      disabled={deposit.isPending}
-                    >
-                      <Coins className="w-6 h-6 text-yellow-500" />
-                      <span className="font-bold">+{formatCoins(amount)}</span>
-                    </Button>
-                  ))}
-                </div>
-              </DialogContent>
-            </Dialog>
+            {/* Deposit */}
+            <Link href="/deposit">
+              <Button
+                variant="default"
+                size="sm"
+                className="bg-green-500 hover:bg-green-600 text-white font-bold border-none hidden sm:flex"
+              >
+                {t("nav.deposit")}
+              </Button>
+            </Link>
 
+            {/* Language switcher */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="gap-1.5 hidden sm:flex">
+                  <Globe className="w-4 h-4" />
+                  <span className="text-xs font-bold">{i18n.language.toUpperCase()}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-32">
+                {LANGS.map((l) => (
+                  <DropdownMenuItem
+                    key={l.code}
+                    onClick={() => setLanguage(l.code)}
+                    className={i18n.language === l.code ? "bg-primary/10 font-bold" : ""}
+                  >
+                    {l.flag} {l.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {/* Avatar menu */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button className="flex items-center gap-2 hover:opacity-80 transition-opacity">
@@ -145,41 +138,87 @@ export function Navbar() {
                     alt={user.username}
                     className="w-8 h-8 rounded-md bg-secondary object-cover"
                   />
-                  <span className="font-medium text-sm hidden sm:inline-block">
-                    {user.username}
-                  </span>
-                  {user.isAdmin && (
-                    <Shield className="w-3.5 h-3.5 text-primary" />
-                  )}
+                  <span className="font-medium text-sm hidden xl:inline-block">{user.username}</span>
+                  {user.isAdmin && <Shield className="w-3.5 h-3.5 text-primary" />}
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuContent align="end" className="w-48">
                 <DropdownMenuItem onClick={() => setLocation("/profile")}>
-                  Profile
+                  {t("nav.profile")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setLocation("/inventory")}>
-                  Inventory
+                  {t("nav.inventory")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setLocation("/deposit")} className="text-green-400 focus:text-green-400 lg:hidden">
+                  <Coins className="w-4 h-4 mr-2" /> {t("nav.deposit")}
                 </DropdownMenuItem>
                 {user.isAdmin && (
                   <DropdownMenuItem onClick={() => setLocation("/admin")}>
-                    <Shield className="w-4 h-4 mr-2" /> Admin Panel
+                    <Shield className="w-4 h-4 mr-2" /> {t("nav.adminPanel")}
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={handleLogout} className="text-red-500 focus:text-red-500">
-                  <LogOut className="w-4 h-4 mr-2" /> Sign out
+                {/* Language in dropdown on mobile */}
+                {LANGS.map((l) => (
+                  <DropdownMenuItem
+                    key={l.code}
+                    onClick={() => setLanguage(l.code)}
+                    className={`sm:hidden ${i18n.language === l.code ? "bg-primary/10 font-bold" : ""}`}
+                  >
+                    {l.flag} {l.label}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator className="sm:hidden" />
+                <DropdownMenuItem
+                  onClick={handleLogout}
+                  className="text-red-500 focus:text-red-500"
+                >
+                  <LogOut className="w-4 h-4 mr-2" /> {t("nav.signOut")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            {/* Mobile menu button */}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="lg:hidden p-2"
+              onClick={() => setMobileOpen(!mobileOpen)}
+            >
+              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </Button>
           </div>
         ) : (
           <Link href="/login">
             <Button size="sm" className="bg-primary hover:bg-primary/90 text-white font-bold border-none">
-              Sign in
+              {t("nav.signIn")}
             </Button>
           </Link>
         )}
       </div>
+
+      {/* Mobile nav menu */}
+      {mobileOpen && (
+        <div className="lg:hidden border-t border-border bg-background/98 px-4 py-3 flex flex-col gap-1">
+          {navLinks.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              className="flex items-center gap-3 py-2.5 px-3 rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
+              onClick={() => setMobileOpen(false)}
+            >
+              {l.icon} {l.label}
+            </Link>
+          ))}
+          <Link
+            href="/deposit"
+            className="flex items-center gap-3 py-2.5 px-3 rounded-lg text-sm font-bold text-green-400 hover:bg-secondary/50 transition-colors"
+            onClick={() => setMobileOpen(false)}
+          >
+            <Coins className="w-4 h-4" /> {t("nav.deposit")}
+          </Link>
+        </div>
+      )}
     </nav>
   );
 }

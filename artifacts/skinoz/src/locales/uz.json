@@ -1,0 +1,57 @@
+{
+  "nav": {
+    "cases": "Keyslar",
+    "battles": "Janglar",
+    "upgrade": "Yangilash",
+    "market": "Bozor",
+    "inventory": "Inventar",
+    "skins": "Skinlar",
+    "deposit": "To'ldirish",
+    "signIn": "Kirish",
+    "profile": "Profil",
+    "adminPanel": "Admin Panel",
+    "signOut": "Chiqish"
+  },
+  "deposit": {
+    "title": "Hisobni To'ldirish",
+    "subtitle": "To'lov usulini tanlang va summani kiriting",
+    "chooseMethod": "To'lov usulini tanlang",
+    "amount": "Summa (UZS)",
+    "amountPlaceholder": "Summani kiriting (min. 10,000)",
+    "continue": "Davom etish",
+    "paymentDetails": "To'lov rekvizitlari",
+    "transferTo": "Ushbu kartaga o'tkazing:",
+    "cardNumber": "Karta raqami",
+    "amountLabel": "Summa",
+    "bankName": "Bank",
+    "instructions": "Yuqoridagi karta raqamiga aniq summani o'tkazing. To'lovdan so'ng chek skrinshotini yuklang.",
+    "uploadReceipt": "Chek skrinshotini yuklang",
+    "uploadHint": "To'lov tasdig'ining skrinshotini oling",
+    "iPaid": "To'ladim",
+    "submitting": "Yuborilmoqda...",
+    "successTitle": "Ariza yuborildi",
+    "successDesc": "Hisobni to'ldirish arizangiz yuborildi. Admin 24 soat ichida ko'rib chiqadi va hisobingizga yozadi.",
+    "backHome": "Bosh sahifaga",
+    "newRequest": "Yangi ariza",
+    "pending": "Ko'rib chiqilmoqda",
+    "approved": "Tasdiqlandi",
+    "rejected": "Rad etildi"
+  },
+  "home": {
+    "openCase": "Keylarni ochish",
+    "price": "Narx",
+    "freePack": "BEPUL",
+    "cases": "Keyslar",
+    "liveDrops": "Jonli droplar",
+    "topPlayers": "Top o'yinchilar"
+  },
+  "common": {
+    "coins": "Tangalar",
+    "loading": "Yuklanmoqda...",
+    "error": "Xatolik yuz berdi",
+    "back": "Orqaga",
+    "cancel": "Bekor qilish",
+    "save": "Saqlash",
+    "confirm": "Tasdiqlash"
+  }
+}

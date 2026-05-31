@@ -20,6 +20,7 @@ tags:
   - name: upgrade
   - name: admin
   - name: novelties
+  - name: deposits
 
 paths:
   /healthz:
@@ -653,6 +654,68 @@ paths:
               schema:
                 $ref: "#/components/schemas/WithdrawalRequest"
 
+  /me/deposit-request:
+    post:
+      operationId: createDepositRequest
+      tags: [deposits]
+      summary: Submit a deposit request (HUMO / UzCard / Visa)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DepositRequestInput"
+      responses:
+        "201":
+          description: Deposit request created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DepositRequestResponse"
+
+  /admin/deposits:
+    get:
+      operationId: adminListDeposits
+      tags: [admin]
+      summary: List all deposit requests
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+      responses:
+        "200":
+          description: Deposit requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DepositRequestResponse"
+
+  /admin/deposits/{id}:
+    patch:
+      operationId: adminUpdateDeposit
+      tags: [admin]
+      summary: Approve or reject a deposit request
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateDepositInput"
+      responses:
+        "200":
+          description: Updated deposit request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DepositRequestResponse"
+
   /novelties:
     get:
       operationId: listNovelties
@@ -1095,3 +1158,33 @@ components:
       required: [status]
       properties:
         status: { type: string }
+
+    DepositRequestInput:
+      type: object
+      required: [amount, method]
+      properties:
+        amount: { type: number, minimum: 1000 }
+        method: { type: string, enum: [humo, uzcard, visa] }
+        receipt: { type: string, description: "Base64 data URL of payment screenshot" }
+
+    DepositRequestResponse:
+      type: object
+      required: [id, userId, username, amount, method, status, requestedAt]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        username: { type: string }
+        amount: { type: number }
+        method: { type: string }
+        receipt: { type: string, nullable: true }
+        status: { type: string }
+        note: { type: string, nullable: true }
+        requestedAt: { type: string, format: date-time }
+        processedAt: { type: string, format: date-time, nullable: true }
+
+    AdminUpdateDepositInput:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [approved, rejected] }
+        note: { type: string }

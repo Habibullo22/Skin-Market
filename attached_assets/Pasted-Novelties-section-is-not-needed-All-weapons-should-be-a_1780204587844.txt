@@ -1,0 +1,45 @@
+Novelties section is not needed. All weapons should be available in the shop and every weapon should be purchasable. All weapon prices must match Steam Market prices.
+
+Cases should be separated by weapon type. For example:
+
+* AK-47 Cases (containing only AK-47 skins)
+* M4A1-S Cases
+* Desert Eagle Cases
+* AWP Cases
+* And other weapon-specific cases.
+
+The drop chances inside cases should be balanced realistically. Expensive skins should have very low drop rates, medium-value skins should have average chances, and common skins should have higher chances.
+
+Add animations to Battles. During battles, players should be able to see the case opening process in real time. Remove the "Add Bot" button. Bots should join automatically when needed. Players should also be able to play battles against each other.
+
+Improve the Upgrade system by adding better animations. The minimum upgrade chance should start from 60%.
+
+All skins and weapon prices inside every case must use real Steam Market prices.
+
+Add smooth animations throughout the entire website to make it more attractive and modern.
+
+New users should start with a balance of 0.
+
+For deposits, support:
+
+* HUMO
+* UzCard
+* Visa
+
+When a user selects HUMO, UzCard, or Visa, the website should ask how much they want to deposit. For example, if the user enters 50,000, then after clicking Deposit, a payment card should appear with the card number:
+
+9860 6067 5024 7151
+
+The payment page should display the entered amount and all necessary payment details.
+
+After completing the payment, the user should be able to click "I Have Paid". A notification should then be sent to the admin panel. The admin should be able to see the deposit amount, review uploaded payment receipts/screenshots, and approve or reject the deposit.
+
+If the admin approves a 50,000 deposit, the user should receive 50,000 crystals in their balance.
+
+The website currently looks too large on mobile devices. Please create a fully responsive mobile version optimized for phones and tablets.
+
+Also add language support for:
+
+* Uzbek
+* Russian
+* English

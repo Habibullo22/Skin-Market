@@ -354,6 +354,49 @@ export interface AdminUpdateWithdrawalInput {
   status: string;
 }
 
+export type DepositRequestInputMethod =
+  (typeof DepositRequestInputMethod)[keyof typeof DepositRequestInputMethod];
+
+export const DepositRequestInputMethod = {
+  humo: "humo",
+  uzcard: "uzcard",
+  visa: "visa",
+} as const;
+
+export interface DepositRequestInput {
+  /** @minimum 1000 */
+  amount: number;
+  method: DepositRequestInputMethod;
+  /** Base64 data URL of payment screenshot */
+  receipt?: string;
+}
+
+export interface DepositRequestResponse {
+  id: string;
+  userId: string;
+  username: string;
+  amount: number;
+  method: string;
+  receipt?: string | null;
+  status: string;
+  note?: string | null;
+  requestedAt: string;
+  processedAt?: string | null;
+}
+
+export type AdminUpdateDepositInputStatus =
+  (typeof AdminUpdateDepositInputStatus)[keyof typeof AdminUpdateDepositInputStatus];
+
+export const AdminUpdateDepositInputStatus = {
+  approved: "approved",
+  rejected: "rejected",
+} as const;
+
+export interface AdminUpdateDepositInput {
+  status: AdminUpdateDepositInputStatus;
+  note?: string;
+}
+
 export type ListSkinsParams = {
   q?: string;
   rarity?: string;
@@ -404,6 +447,10 @@ export type AdminListUsersParams = {
 };
 
 export type AdminListWithdrawalsParams = {
+  status?: string;
+};
+
+export type AdminListDepositsParams = {
   status?: string;
 };
 

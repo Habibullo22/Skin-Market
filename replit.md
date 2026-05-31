@@ -24,7 +24,7 @@ A CSGORoll-style CS2 skins gambling site clone with case opening, case battles, 
 ## Routes
 
 - `/` — Home with live drops, stats overview, top players, and case grid.
-- `/novelties` — CS2 novelty items shop (stickers, music kits, pins, patches, graffiti). Category filter tabs, rarity-coloured cards, buy button deducts balance and tracks purchases in `novelty_inventory`. "My Collection" section shows owned items.
+- `/deposit` — Deposit page: select HUMO / UzCard / Visa → enter amount → see card 9860 6067 5024 7151 → upload receipt → submit to admin.
 - `/cases/:caseId` — Case detail with framer-motion roulette animation, odds,
   and post-open keep/sell modal.
 - `/battles` — Battle lobby (waiting + recent).

@@ -15,6 +15,7 @@ import {
   noveltiesTable,
   noveltyInventoryTable,
   withdrawalRequestsTable,
+  depositRequestsTable,
   type Skin,
   type Case,
 } from "@workspace/db";
@@ -48,6 +49,10 @@ import {
   AdminListWithdrawalsQueryParams,
   AdminUpdateWithdrawalParams,
   AdminUpdateWithdrawalBody,
+  CreateDepositRequestBody,
+  AdminListDepositsQueryParams,
+  AdminUpdateDepositParams,
+  AdminUpdateDepositBody,
 } from "@workspace/api-zod";
 import bcrypt from "bcryptjs";
 import {
@@ -195,7 +200,7 @@ router.post("/auth/register", async (req, res) => {
       username,
       passwordHash,
       avatar: avatarForSeed(username),
-      balance: 5000,
+      balance: 0,
       totalWinnings: 0,
       isBot: false,
       isAdmin: isFirstUser,
@@ -1076,7 +1081,7 @@ export default router;
 // --- UPGRADE ---
 
 const UPGRADE_HOUSE_EDGE = 0.85; // chance = (input * 0.85) / target
-const UPGRADE_MIN_CHANCE = 0.05;
+const UPGRADE_MIN_CHANCE = 0.60;
 const UPGRADE_MAX_CHANCE = 0.85;
 
 function upgradeChance(inputPrice: number, targetPrice: number): number {
@@ -1426,6 +1431,67 @@ router.patch("/admin/withdrawals/:id", requireAdmin, async (req, res) => {
     res.status(404).json({ error: "Withdrawal request not found" });
     return;
   }
+  res.json(updated);
+});
+
+// ── Deposit Requests ─────────────────────────────────────────────────────────
+
+router.post("/me/deposit-request", async (req, res) => {
+  const userId = req.userId!;
+  const body = CreateDepositRequestBody.parse(req.body);
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  const [request] = await db
+    .insert(depositRequestsTable)
+    .values({
+      userId,
+      username: user?.username ?? "unknown",
+      amount: body.amount,
+      method: body.method,
+      receipt: body.receipt ?? null,
+      status: "pending",
+    })
+    .returning();
+  res.status(201).json(request);
+});
+
+router.get("/admin/deposits", requireAdmin, async (req, res) => {
+  const { status } = AdminListDepositsQueryParams.parse(req.query);
+  const rows = await db
+    .select()
+    .from(depositRequestsTable)
+    .where(status ? eq(depositRequestsTable.status, status) : undefined)
+    .orderBy(desc(depositRequestsTable.requestedAt));
+  res.json(rows);
+});
+
+router.patch("/admin/deposits/:id", requireAdmin, async (req, res) => {
+  const { id } = AdminUpdateDepositParams.parse(req.params);
+  const body = AdminUpdateDepositBody.parse(req.body);
+
+  const [existing] = await db.select().from(depositRequestsTable).where(eq(depositRequestsTable.id, id)).limit(1);
+  if (!existing) {
+    res.status(404).json({ error: "Deposit request not found" });
+    return;
+  }
+
+  const [updated] = await db
+    .update(depositRequestsTable)
+    .set({
+      status: body.status,
+      note: body.note ?? null,
+      processedAt: new Date(),
+    })
+    .where(eq(depositRequestsTable.id, id))
+    .returning();
+
+  // If approved, credit the user
+  if (body.status === "approved" && existing.status !== "approved") {
+    await db
+      .update(usersTable)
+      .set({ balance: sql`balance + ${existing.amount}` })
+      .where(eq(usersTable.id, existing.userId));
+  }
+
   res.json(updated);
 });
 

@@ -37,7 +37,7 @@ type InvItem = {
 };
 
 const HOUSE_EDGE = 0.85;
-const MIN_CHANCE = 0.05;
+const MIN_CHANCE = 0.60;
 const MAX_CHANCE = 0.85;
 
 function chanceFor(inputPrice: number, targetPrice: number) {

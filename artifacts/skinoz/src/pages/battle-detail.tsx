@@ -47,7 +47,6 @@ export default function BattleDetail() {
           {battle.status === 'waiting' && (
             <div className="flex gap-2">
               <Button onClick={() => handleJoin(false)} className="font-bold px-8">JOIN BATTLE</Button>
-              <Button onClick={() => handleJoin(true)} variant="secondary" className="font-bold">CALL BOTS</Button>
             </div>
           )}
         </div>

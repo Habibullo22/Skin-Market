@@ -17,10 +17,12 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AdminListDepositsParams,
   AdminListUsersParams,
   AdminListWithdrawalsParams,
   AdminStats,
   AdminUpdateCaseInput,
+  AdminUpdateDepositInput,
   AdminUpdateUserInput,
   AdminUpdateWithdrawalInput,
   AuthInput,
@@ -34,6 +36,8 @@ import type {
   CreateBattleInput,
   CreateListingInput,
   DepositInput,
+  DepositRequestInput,
+  DepositRequestResponse,
   HealthStatus,
   InventoryItem,
   JoinBattleInput,
@@ -2830,6 +2834,279 @@ export const useAdminUpdateWithdrawal = <
   TContext
 > => {
   return useMutation(getAdminUpdateWithdrawalMutationOptions(options));
+};
+
+/**
+ * @summary Submit a deposit request (HUMO / UzCard / Visa)
+ */
+export const getCreateDepositRequestUrl = () => {
+  return `/api/me/deposit-request`;
+};
+
+export const createDepositRequest = async (
+  depositRequestInput: DepositRequestInput,
+  options?: RequestInit,
+): Promise<DepositRequestResponse> => {
+  return customFetch<DepositRequestResponse>(getCreateDepositRequestUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(depositRequestInput),
+  });
+};
+
+export const getCreateDepositRequestMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createDepositRequest>>,
+    TError,
+    { data: BodyType<DepositRequestInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createDepositRequest>>,
+  TError,
+  { data: BodyType<DepositRequestInput> },
+  TContext
+> => {
+  const mutationKey = ["createDepositRequest"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createDepositRequest>>,
+    { data: BodyType<DepositRequestInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createDepositRequest(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateDepositRequestMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createDepositRequest>>
+>;
+export type CreateDepositRequestMutationBody = BodyType<DepositRequestInput>;
+export type CreateDepositRequestMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Submit a deposit request (HUMO / UzCard / Visa)
+ */
+export const useCreateDepositRequest = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createDepositRequest>>,
+    TError,
+    { data: BodyType<DepositRequestInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createDepositRequest>>,
+  TError,
+  { data: BodyType<DepositRequestInput> },
+  TContext
+> => {
+  return useMutation(getCreateDepositRequestMutationOptions(options));
+};
+
+/**
+ * @summary List all deposit requests
+ */
+export const getAdminListDepositsUrl = (params?: AdminListDepositsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/deposits?${stringifiedParams}`
+    : `/api/admin/deposits`;
+};
+
+export const adminListDeposits = async (
+  params?: AdminListDepositsParams,
+  options?: RequestInit,
+): Promise<DepositRequestResponse[]> => {
+  return customFetch<DepositRequestResponse[]>(
+    getAdminListDepositsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getAdminListDepositsQueryKey = (
+  params?: AdminListDepositsParams,
+) => {
+  return [`/api/admin/deposits`, ...(params ? [params] : [])] as const;
+};
+
+export const getAdminListDepositsQueryOptions = <
+  TData = Awaited<ReturnType<typeof adminListDeposits>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: AdminListDepositsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof adminListDeposits>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getAdminListDepositsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof adminListDeposits>>
+  > = ({ signal }) => adminListDeposits(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof adminListDeposits>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type AdminListDepositsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof adminListDeposits>>
+>;
+export type AdminListDepositsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all deposit requests
+ */
+
+export function useAdminListDeposits<
+  TData = Awaited<ReturnType<typeof adminListDeposits>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: AdminListDepositsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof adminListDeposits>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getAdminListDepositsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Approve or reject a deposit request
+ */
+export const getAdminUpdateDepositUrl = (id: string) => {
+  return `/api/admin/deposits/${id}`;
+};
+
+export const adminUpdateDeposit = async (
+  id: string,
+  adminUpdateDepositInput: AdminUpdateDepositInput,
+  options?: RequestInit,
+): Promise<DepositRequestResponse> => {
+  return customFetch<DepositRequestResponse>(getAdminUpdateDepositUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(adminUpdateDepositInput),
+  });
+};
+
+export const getAdminUpdateDepositMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminUpdateDeposit>>,
+    TError,
+    { id: string; data: BodyType<AdminUpdateDepositInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adminUpdateDeposit>>,
+  TError,
+  { id: string; data: BodyType<AdminUpdateDepositInput> },
+  TContext
+> => {
+  const mutationKey = ["adminUpdateDeposit"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adminUpdateDeposit>>,
+    { id: string; data: BodyType<AdminUpdateDepositInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return adminUpdateDeposit(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AdminUpdateDepositMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adminUpdateDeposit>>
+>;
+export type AdminUpdateDepositMutationBody = BodyType<AdminUpdateDepositInput>;
+export type AdminUpdateDepositMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Approve or reject a deposit request
+ */
+export const useAdminUpdateDeposit = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adminUpdateDeposit>>,
+    TError,
+    { id: string; data: BodyType<AdminUpdateDepositInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof adminUpdateDeposit>>,
+  TError,
+  { id: string; data: BodyType<AdminUpdateDepositInput> },
+  TContext
+> => {
+  return useMutation(getAdminUpdateDepositMutationOptions(options));
 };
 
 /**

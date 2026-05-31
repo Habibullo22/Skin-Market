@@ -14,7 +14,7 @@ export const usersTable = pgTable("users", {
   username: text("username").notNull().unique(),
   passwordHash: text("password_hash"),
   avatar: text("avatar").notNull(),
-  balance: doublePrecision("balance").notNull().default(1000),
+  balance: doublePrecision("balance").notNull().default(0),
   totalWinnings: doublePrecision("total_winnings").notNull().default(0),
   isBot: boolean("is_bot").notNull().default(false),
   isAdmin: boolean("is_admin").notNull().default(false),
@@ -170,5 +170,21 @@ export const withdrawalRequestsTable = pgTable("withdrawal_requests", {
   requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const depositRequestsTable = pgTable("deposit_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => usersTable.id, { onDelete: "cascade" }),
+  username: text("username").notNull(),
+  amount: doublePrecision("amount").notNull(),
+  method: text("method").notNull(),
+  receipt: text("receipt"),
+  status: text("status").notNull().default("pending"),
+  note: text("note"),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
+});
+
 export type NoveltyInventoryItem = typeof noveltyInventoryTable.$inferSelect;
 export type WithdrawalRequest = typeof withdrawalRequestsTable.$inferSelect;
+export type DepositRequest = typeof depositRequestsTable.$inferSelect;
