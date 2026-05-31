@@ -7,7 +7,7 @@ import {
   recentDropsTable,
   noveltiesTable,
 } from "@workspace/db";
-import { sql } from "drizzle-orm";
+import { sql, eq } from "drizzle-orm";
 import { buildSkinSeeds, CASE_DEFS, BOT_NAMES, NOVELTY_DEFS, type SkinSeed } from "./seed-data";
 import { logger } from "./logger";
 
@@ -57,9 +57,20 @@ function rarityWeight(s: SkinSeed): number {
 
 export async function seedMissingCases() {
   // Runs on every startup — inserts any CASE_DEFS that are not yet in the DB
-  const existing = await db.select({ id: casesTable.id }).from(casesTable);
+  const existing = await db.select({ id: casesTable.id, image: casesTable.image }).from(casesTable);
   const existingIds = new Set(existing.map((r) => r.id));
   const missing = CASE_DEFS.filter((c) => !existingIds.has(c.id));
+
+  // Patch images/names/prices for existing cases in case they changed in seed-data
+  for (const c of CASE_DEFS) {
+    if (existingIds.has(c.id)) {
+      const row = existing.find((r) => r.id === c.id);
+      if (row && row.image !== c.image) {
+        await db.update(casesTable).set({ image: c.image, name: c.name, price: c.price, tag: c.tag ?? null }).where(eq(casesTable.id, c.id));
+      }
+    }
+  }
+
   if (missing.length === 0) return;
 
   logger.info({ count: missing.length }, "Seeding missing cases...");

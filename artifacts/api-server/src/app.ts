@@ -40,8 +40,8 @@ if (!SESSION_SECRET) {
   throw new Error("SESSION_SECRET environment variable is required");
 }
 app.use(cookieParser(SESSION_SECRET));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "15mb" }));
+app.use(express.urlencoded({ extended: true, limit: "15mb" }));
 
 app.use("/api", router);
 

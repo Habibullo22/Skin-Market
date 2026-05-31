@@ -9,7 +9,6 @@ import {
   Coins,
   Package,
   Sword,
-  ShoppingBag,
   Grid,
   Zap,
   Shield,
@@ -58,7 +57,6 @@ export function Navbar() {
     { href: "/", label: t("nav.cases"), icon: <Package className="w-4 h-4" /> },
     { href: "/battles", label: t("nav.battles"), icon: <Sword className="w-4 h-4" /> },
     { href: "/upgrade", label: t("nav.upgrade"), icon: <Zap className="w-4 h-4" /> },
-    { href: "/market", label: t("nav.market"), icon: <ShoppingBag className="w-4 h-4" /> },
     { href: "/inventory", label: t("nav.inventory"), icon: <Grid className="w-4 h-4" /> },
     { href: "/skins", label: t("nav.skins"), icon: <Package className="w-4 h-4" /> },
   ];

@@ -11,7 +11,6 @@ import CaseDetail from "@/pages/case-detail";
 import Battles from "@/pages/battles";
 import CreateBattle from "@/pages/create-battle";
 import BattleDetail from "@/pages/battle-detail";
-import Market from "@/pages/market";
 import Inventory from "@/pages/inventory";
 import Skins from "@/pages/skins";
 import Profile from "@/pages/profile";
@@ -64,7 +63,6 @@ function Router() {
         <Route path="/battles" component={Battles} />
         <Route path="/battles/new" component={CreateBattle} />
         <Route path="/battles/:battleId" component={BattleDetail} />
-        <Route path="/market" component={Market} />
         <Route path="/inventory" component={Inventory} />
         <Route path="/upgrade" component={Upgrade} />
         <Route path="/skins" component={Skins} />
